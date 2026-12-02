@@ -80,6 +80,10 @@ case "$cmd" in
     "$PY" -m pip install --upgrade pip
     "$PY" -m pip install -e ".[dev]" \
       -i "${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}" --timeout 60
+    if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+      git -C "$ROOT" config core.hooksPath .githooks
+      echo "已启用 pre-push 测试门禁（core.hooksPath=.githooks）"
+    fi
     echo "Python 依赖安装完成"
     ;;
 
@@ -163,6 +167,10 @@ case "$cmd" in
     "${COMPOSE[@]}" --profile app build
     ;;
 
+  check)
+    exec bash "$ROOT/scripts/test.sh" changed
+    ;;
+
   help|*)
     cat <<'EOF'
 Gether 开发命令
@@ -172,6 +180,7 @@ Gether 开发命令
   install       创建 venv 并安装执行层依赖
   executor      启动 FastAPI（:8000）
   test          运行测试
+  check         按改动范围跑测试（与 pre-push 门禁一致）
   smoke         使用 mock LLM 的离线冒烟测试
   lint          ruff 检查
   check-llm     检查当前 LLM 供应商连通性
