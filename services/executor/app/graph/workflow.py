@@ -140,17 +140,39 @@ class ReportWorkflow:
                 contexts = contexts + [item for item in fallback if item not in contexts]
             return contexts
         except IndexNotFound:
+            if single:
+                # 单视频：后台索引可能还在跑，短暂等待后直接用时间轴兜底。
+                # 绝不能在这里同步重建索引，否则会和后台上报重复嵌入一遍。
+                ready = False
+                try:
+                    ready = await self.index_service.wait_until_ready(
+                        task_id,
+                        timeout=self.settings.report_index_wait_seconds,
+                    )
+                except Exception as exc:
+                    logger.warning("index_wait_failed task=%s: %s", task_id, exc)
+                if ready:
+                    try:
+                        hits = await self.index_service.search(task_id, query, top_k=8)
+                        return [hit.as_dict() for hit in hits]
+                    except Exception as exc:
+                        logger.warning(
+                            "index_search_after_wait_failed task=%s: %s", task_id, exc
+                        )
+                logger.info("single_index_not_ready task=%s fallback=timeline", task_id)
+                return await self._timeline_contexts(task_id)
             # 自动索引可能还在后台执行，先补建一次，避免生成空研报。
+            # index_task 内部有任务级锁与完成检查，不会重复嵌入。
             logger.warning("index_missing_retry task=%s", task_id)
             try:
                 await self.index_service.index_task(task_id)
                 hits = await self.index_service.search(
-                    task_id, query, top_k=8 if single else 6
+                    task_id, query, top_k=6
                 )
                 return [hit.as_dict() for hit in hits]
             except Exception as exc:
                 logger.warning("index_retry_failed task=%s: %s", task_id, exc)
-                return await self._timeline_contexts(task_id) if single else []
+                return []
         except Exception as exc:
             logger.warning("retrieve_failed task=%s: %s", task_id, exc)
             return await self._timeline_contexts(task_id) if single else []

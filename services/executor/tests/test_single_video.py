@@ -434,3 +434,53 @@ async def test_report_service_attaches_single_video_payload():
     assert report["timeline"]
     assert report["quality"]["evidence_count"] == 2
     assert report["gaps"] == []
+
+
+class MissingIndex:
+    """模拟索引尚未建好：搜索报 IndexNotFound，且没有后台构建事件。"""
+
+    def __init__(self) -> None:
+        self.index_calls = 0
+
+    async def search(self, task_id, query, top_k=6):
+        from app.index.service import IndexNotFound
+
+        raise IndexNotFound(task_id)
+
+    async def wait_until_ready(self, task_id, timeout=2.0):
+        return False
+
+    async def index_task(self, task_id, **kwargs):
+        self.index_calls += 1
+        return {}
+
+
+@pytest.mark.asyncio
+async def test_single_video_uses_timeline_without_rebuilding_index():
+    index = MissingIndex()
+    workflow = ReportWorkflow(
+        llm=FakeLLM(),  # type: ignore[arg-type]
+        index_service=index,  # type: ignore[arg-type]
+        task_repository=FakeTaskRepo(),  # type: ignore[arg-type]
+        settings=Settings(_env_file=None, llm_provider="mock"),
+    )
+    graph = workflow.build(MemorySaver())
+    config = {"configurable": {"thread_id": "t-fallback"}}
+    first = await graph.ainvoke(
+        {
+            "task_id": "t1",
+            "mode": "fast",
+            "report_kind": "single_video",
+            "video_meta": {"title": "标题"},
+            "warnings": [],
+            "outline": [],
+        },
+        config,
+    )
+    final = await graph.ainvoke(
+        Command(resume={"outline": first["outline"]}), config
+    )
+    # 索引未就绪时用时间轴兜底，绝不能在写作线程里同步重建（重复嵌入）。
+    assert index.index_calls == 0
+    assert len(final["drafts"]) == 6
+    assert "## 内容脉络" in final["report_markdown"]

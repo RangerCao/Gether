@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,8 @@ from app.ingest.sources.registry import SourceRegistry
 from app.services.parse_service import ParseService
 
 logger = logging.getLogger(__name__)
+
+METADATA_CACHE_SECONDS = 3600
 
 
 class SingleVideoError(RuntimeError):
@@ -42,6 +45,7 @@ class SingleVideoService:
         self.parse_service = parse_service
         self.settings = settings
         self._metadata = metadata_client
+        self._meta_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
     @property
     def metadata_client(self) -> BilibiliMetadataClient:
@@ -123,11 +127,21 @@ class SingleVideoService:
         if video_id.lower().startswith("ep"):
             # 番剧接口与普通稿件不同，暂不补全元数据，解析仍可继续。
             return None
+        now = time.monotonic()
+        cached = self._meta_cache.get(video_id)
+        if cached is not None and cached[0] > now:
+            return dict(cached[1])
         try:
-            return await self.metadata_client.fetch_video(video_id)
+            meta = await self.metadata_client.fetch_video(video_id)
         except Exception as exc:
             logger.warning("single_video_metadata_failed id=%s: %s", video_id, exc)
             return None
+        if meta:
+            self._meta_cache[video_id] = (
+                now + METADATA_CACHE_SECONDS,
+                dict(meta),
+            )
+        return meta
 
     @staticmethod
     def _fallback_meta(ref: VideoRef) -> dict[str, Any]:
