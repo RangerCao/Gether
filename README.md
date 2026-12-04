@@ -95,34 +95,40 @@ curl -X POST http://localhost:8000/internal/single/tasks \
 单视频模式与多视频的差别：固定六段式大纲（少一次 planner LLM 调用）、按时间轴窗口铺满全片而非只检索开头、不做跨来源冲突检测，改为输出「证据缺口」与证据支撑率。
 
 
-## 一键演示
+## 一键启动（推荐）
 
-Windows 直接双击：
+Windows 直接双击项目根目录的：
 
 ```text
-start_demo.bat
+start.bat
 ```
 
-或使用 Git Bash：
+Git Bash / macOS / Linux：
+
+```bash
+bash scripts/start_all.sh          # 启动
+bash scripts/start_all.sh check    # 只检查环境，不启动
+bash scripts/start_all.sh status   # 查看容器与健康状态
+bash scripts/start_all.sh stop     # 停止应用与基础设施
+```
+
+脚本会自动完成：
+
+1. 拉起 Docker Desktop（未运行时）并等待引擎就绪
+2. 启动 PostgreSQL / MinIO / Redis，必要时补数据库迁移
+3. 检查 Python venv、前端 `node_modules`、治理层 jar，缺失时自动安装/构建
+4. 启动 Java Governor / Python Executor / 前端
+5. 健康检查通过后打开 `http://localhost:5173`
+
+首次启动 Docker 可能需要 1–3 分钟。运行日志在 `.run/logs/`。
+
+更细粒度的启动（需先 `bash scripts/dev.sh up`）：
 
 ```bash
 bash scripts/start_demo.sh start
 bash scripts/start_demo.sh status
 bash scripts/start_demo.sh stop
 bash scripts/start_demo.sh logs
-```
-
-脚本会自动：
-
-- 启动 Docker Desktop（如果未运行）
-- 启动 PostgreSQL / Java Governor / Python Executor / 前端
-- 等待健康检查
-- 打开 `http://localhost:5173`
-
-首次启动 Docker 可能需要 1–3 分钟。运行日志在：
-
-```text
-.run/logs/
 ```
 
 ## 快速开始
