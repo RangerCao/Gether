@@ -55,6 +55,16 @@ export default function App() {
   const [autoReport, setAutoReport] = useState(false);
 
   useEffect(() => {
+    const shared = new URLSearchParams(window.location.search).get("task");
+    if (!shared) return;
+    setTaskId(shared);
+    window.localStorage.setItem("gether_task_id", shared);
+    setTaskStatus("PLANNING");
+    setTaskProgress(100);
+    setAutoReport(false);
+  }, []);
+
+  useEffect(() => {
     api
       .health()
       .then(setHealth)

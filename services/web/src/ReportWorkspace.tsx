@@ -8,6 +8,13 @@ import {
   type StreamEvent,
 } from "./api";
 import { formatClock, splitEvidenceMarkers, stripEvidenceMarkers } from "./reportUtils";
+import {
+  downloadFeedbackJsonl,
+  downloadMarkdown,
+  recordFeedback,
+  shareUrl,
+  type FeedbackVote,
+} from "./reportExport";
 
 type ReportErrorInfo = {
   code?: string;
@@ -41,6 +48,8 @@ export default function ReportWorkspace({
   const [activeCitation, setActiveCitation] = useState<Citation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorInfo, setErrorInfo] = useState<ReportErrorInfo | null>(null);
+  const [feedbackVote, setFeedbackVote] = useState<FeedbackVote | null>(null);
+  const [shareHint, setShareHint] = useState("");
   const plannedTask = useRef<string | null>(null);
 
   useEffect(() => {
@@ -339,6 +348,33 @@ export default function ReportWorkspace({
           <a className="summary-link" href="#report-body">
             查看完整研报 ↓
           </a>
+          <div className="report-actions">
+            <button
+              type="button"
+              className="report-action"
+              onClick={() => downloadMarkdown(report, taskId)}
+            >
+              导出 Markdown
+            </button>
+            <button type="button" className="report-action" onClick={() => window.print()}>
+              导出 PDF
+            </button>
+            <button
+              type="button"
+              className="report-action"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(shareUrl(taskId));
+                  setShareHint("链接已复制");
+                } catch {
+                  setShareHint(shareUrl(taskId));
+                }
+              }}
+            >
+              复制分享链接
+            </button>
+            {shareHint && <span className="report-action-hint">{shareHint}</span>}
+          </div>
         </section>
       ) : (
         (busy || hasOutline || report) && (
@@ -702,6 +738,40 @@ export default function ReportWorkspace({
             </dl>
             </div>
           </aside>
+        </div>
+      )}
+
+      {report && (
+        <div className="report-feedback">
+          <div>
+            <b>这条结论可信吗？</b>
+            <p>你的反馈会写入本地评测集，导出后可回流到 eval/datasets。</p>
+          </div>
+          <div className="report-feedback-actions">
+            <button
+              type="button"
+              className={`report-action ${feedbackVote === "up" ? "active" : ""}`}
+              onClick={() => {
+                recordFeedback(taskId, "up");
+                setFeedbackVote("up");
+              }}
+            >
+              有用
+            </button>
+            <button
+              type="button"
+              className={`report-action ${feedbackVote === "down" ? "active" : ""}`}
+              onClick={() => {
+                recordFeedback(taskId, "down");
+                setFeedbackVote("down");
+              }}
+            >
+              存疑
+            </button>
+            <button type="button" className="report-action" onClick={downloadFeedbackJsonl}>
+              导出反馈 JSONL
+            </button>
+          </div>
         </div>
       )}
     </section>
