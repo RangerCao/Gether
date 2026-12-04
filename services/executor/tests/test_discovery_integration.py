@@ -79,7 +79,7 @@ class FakeParse:
     def __init__(self, task_id: str) -> None:
         self.task_id = task_id
 
-    async def create_task(self, urls, user_id=None, question=None):
+    async def create_task(self, urls, user_id=None, question=None, mode="quality", extra=None):
         assert urls
         self.question = question
         return self.task_id
