@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
+from app.graph.prompt_guard import UNTRUSTED_DATA_RULES, sanitize_untrusted_text
 from app.ingest.subtitles import SubtitleCue
 from app.llm.base import LLMClient, LLMRole, Message
 
@@ -78,18 +79,21 @@ class LLMCorrector:
     async def _correct_batch(
         self, batch: list[SubtitleCue]
     ) -> tuple[list[SubtitleCue], CorrectionStats]:
-        numbered = "\n".join(f"{index}. {cue.text}" for index, cue in enumerate(batch, start=1))
+        numbered = "\n".join(
+            f"{index}. {sanitize_untrusted_text(cue.text)}"
+            for index, cue in enumerate(batch, start=1)
+        )
         system = (
             "你是中文视频 ASR 校对器。只修正同音字、错别字、专有名词和标点；"
             "不得改写句意、不得增删内容、不得合并或拆分条目。"
             "必须返回与输入完全相同数量的条目，编号从 1 开始。"
             '只输出 JSON：{"items":[{"i":1,"text":"校对后的文本"}]}'
-        )
+        ) + UNTRUSTED_DATA_RULES
         if self.hotwords:
             system += f"\n领域词（优先采用）：{self.hotwords}"
         messages = [
             Message("system", system),
-            Message("user", f"待校对条目：\n{numbered}"),
+            Message("user", f"<transcript>\n{numbered}\n</transcript>"),
         ]
         try:
             raw = await self.client.complete(

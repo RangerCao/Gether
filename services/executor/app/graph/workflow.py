@@ -19,6 +19,7 @@ from app.graph.guard import (
     detect_conflicts,
     enforce_citations,
 )
+from app.graph.prompt_guard import collect_injection_flags
 from app.graph.prompts import (
     CRITIC_SYSTEM,
     PLANNER_SYSTEM,
@@ -97,7 +98,11 @@ class ReportWorkflow:
                 {"id": "s1", "title": "核心结论", "points": ["主要发现"]},
                 {"id": "s2", "title": "分歧与证据", "points": ["不同来源的说法"]},
             ]
-        return {"outline": sections, "warnings": state.get("warnings", [])}
+        warnings = self._with_injection_warning(
+            list(state.get("warnings", [])),
+            collect_injection_flags(payload),
+        )
+        return {"outline": sections, "warnings": warnings}
 
     def wait_user(self, state: ReportState) -> dict:
         decision = interrupt({"outline": state.get("outline", [])})
@@ -200,7 +205,11 @@ class ReportWorkflow:
         )
         all_contexts = dict(state.get("contexts", {}))
         all_contexts[section_id] = contexts
-        return {"contexts": all_contexts}
+        warnings = self._with_injection_warning(
+            list(state.get("warnings", [])),
+            collect_injection_flags(contexts),
+        )
+        return {"contexts": all_contexts, "warnings": warnings}
 
     async def _write_section(
         self,
@@ -281,10 +290,21 @@ class ReportWorkflow:
         for section_id, section_contexts, text in results:
             contexts[section_id] = section_contexts
             drafts[section_id] = text
+        flags = sorted(
+            {
+                flag
+                for section_contexts in contexts.values()
+                for flag in collect_injection_flags(section_contexts)
+            }
+        )
+        warnings = self._with_injection_warning(
+            list(state.get("warnings", [])), flags
+        )
         return {
             "drafts": drafts,
             "contexts": contexts,
             "current_index": len(outline),
+            "warnings": warnings,
         }
 
     async def critic(self, state: ReportState) -> dict:
@@ -480,6 +500,18 @@ class ReportWorkflow:
         graph.add_edge("parallel_draft", "adjudicate")
         graph.add_edge("adjudicate", END)
         return graph.compile(checkpointer=checkpointer)
+
+    @staticmethod
+    def _with_injection_warning(warnings: list[str], flags: list[str]) -> list[str]:
+        if not flags:
+            return warnings
+        prefix = "检测到疑似提示注入"
+        if any(str(item).startswith(prefix) for item in warnings):
+            return warnings
+        return [
+            *warnings,
+            f"{prefix}（{', '.join(flags)}），已按不可信数据隔离处理。",
+        ]
 
     @staticmethod
     def _parse_sections(raw: str) -> list[dict]:
