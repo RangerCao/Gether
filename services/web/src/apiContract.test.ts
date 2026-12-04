@@ -10,6 +10,7 @@ export type _CreateTaskPost = Assert<HasPost<"/internal/tasks">>;
 export type _GetTask = Assert<HasGet<"/internal/tasks/{task_id}">>;
 export type _Report = Assert<HasGet<"/internal/tasks/{task_id}/report">>;
 export type _Cancel = Assert<HasPost<"/internal/tasks/{task_id}/cancel">>;
+export type _Chat = Assert<HasPost<"/internal/tasks/{task_id}/chat">>;
 
 const contractPaths: (keyof paths)[] = [
   "/health",
@@ -18,6 +19,7 @@ const contractPaths: (keyof paths)[] = [
   "/internal/tasks/{task_id}/report",
   "/internal/tasks/{task_id}/resume/stream",
   "/internal/tasks/{task_id}/cancel",
+  "/internal/tasks/{task_id}/chat",
 ];
 
 type HealthResponse =
@@ -25,7 +27,7 @@ type HealthResponse =
 
 describe("OpenAPI contract", () => {
   it("keeps the endpoints the frontend depends on", () => {
-    expect(contractPaths).toHaveLength(6);
+    expect(contractPaths).toHaveLength(7);
     for (const path of contractPaths) {
       expect(typeof path).toBe("string");
     }
