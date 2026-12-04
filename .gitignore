@@ -62,3 +62,6 @@ Thumbs.db
 !services/executor/tests/fixtures/**/*.srt
 !services/executor/tests/fixtures/**/*.vtt
 services/web/.vitest-cache/
+
+# --- 本地简历 / 求职材料，不纳入仓库 ---
+docs/简历项目定位与演示脚本.md
