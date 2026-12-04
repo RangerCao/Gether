@@ -1,0 +1,374 @@
+.outcomes-label {
+  margin: 0;
+  color: var(--accent-warm);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.single-outcomes ol {
+  display: grid;
+  gap: 11px;
+  margin: 15px 0 18px;
+  padding-left: 17px;
+  color: #c4c6c2;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.outcomes-note {
+  margin: 0;
+  padding-top: 14px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.65;
+  border-top: 1px solid var(--line);
+}
+
+/* Results and the existing report workspace */
+.app-main .session-head {
+  margin-top: 30px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.app-main .session-head h2 {
+  font-size: 21px;
+}
+
+.app-main .candidate-list {
+  margin-top: 14px;
+}
+
+.app-main .candidate {
+  background: var(--panel);
+  border-color: var(--line);
+  border-radius: 9px;
+}
+
+.app-main .candidate.selected {
+  border-color: rgba(216, 224, 138, 0.5);
+  background: #171a17;
+}
+
+.app-main .confirm-bar {
+  position: static;
+  margin-top: 16px;
+  background: var(--panel);
+  border-color: var(--line);
+  border-radius: 9px;
+  backdrop-filter: none;
+}
+
+.app-main .report-workspace {
+  margin-top: 34px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.app-main .report-summary {
+  background: var(--panel);
+  border-color: var(--line);
+  border-radius: 10px;
+}
+
+.app-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 44px;
+  padding-top: 16px;
+  color: var(--muted);
+  font-size: 10px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 980px) {
+  :root {
+    --sidebar-width: 218px;
+  }
+
+  .main-content {
+    width: min(100% - 42px, 1160px);
+  }
+
+  .topbar {
+    padding: 0 21px;
+  }
+
+  .page-head {
+    gap: 20px;
+  }
+
+  .page-head h1 {
+    font-size: clamp(30px, 4.5vw, 42px);
+  }
+
+  .single-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .app-shell {
+    display: block;
+  }
+
+  .app-sidebar {
+    position: static;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 14px;
+    height: auto;
+    padding: 16px 18px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .brand-lockup,
+  .sidebar-context,
+  .sidebar-recent,
+  .sidebar-footer {
+    grid-column: 1 / -1;
+  }
+
+  .sidebar-context {
+    display: none;
+  }
+
+  .mode-nav {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .mode-link {
+    padding: 10px;
+  }
+
+  .mode-link-desc {
+    display: none;
+  }
+
+  .sidebar-recent {
+    display: block;
+  }
+
+  .sidebar-task-list {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .sidebar-task {
+    flex: 0 0 190px;
+  }
+
+  .sidebar-footer {
+    padding-top: 10px;
+  }
+
+  .topbar {
+    height: 48px;
+  }
+
+  .topbar-version {
+    display: none;
+  }
+
+  .main-content {
+    width: calc(100% - 36px);
+    padding-top: 24px;
+  }
+
+  .page-head {
+    display: block;
+  }
+
+  .page-head-meta {
+    justify-items: start;
+    margin-top: 16px;
+    text-align: left;
+  }
+
+  .page-head h1 {
+    font-size: 34px;
+  }
+
+  .composer {
+    padding: 15px;
+  }
+
+  .composer-head {
+    display: block;
+  }
+
+  .composer-hint {
+    display: block;
+    margin-top: 7px;
+  }
+
+  .composer-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: end;
+  }
+
+  .composer-controls .primary-action {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .process-steps {
+    gap: 5px 10px;
+  }
+
+  .process-step + .process-step::before {
+    margin-right: 7px;
+  }
+
+  .single-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .app-footer {
+    display: grid;
+    gap: 5px;
+  }
+}
+
+/* Task detail replaces the entry form; the report is the page. */
+.task-page-head {
+  margin-top: 28px;
+}
+
+.task-page-head .page-kicker {
+  color: var(--accent-warm);
+}
+
+.ghost-action {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 12px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ghost-action:hover {
+  color: var(--text);
+  border-color: #4a4f56;
+}
+
+.task-progress-strip {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  margin-top: 16px;
+  padding: 12px 14px;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.task-progress-strip > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+.task-progress-strip b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.task-progress-value {
+  color: var(--accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.session-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.list-toggle {
+  height: 30px;
+  padding: 0 10px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.list-toggle:hover {
+  color: var(--text);
+  border-color: #4a4f56;
+}
+
+@media (max-width: 640px) {
+  .session-actions {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
+.sidebar-task {
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+}
+
+.sidebar-task-main {
+  display: flex;
+  flex: 1;
+  gap: 9px;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 9px 6px 9px 10px;
+  color: var(--text);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.sidebar-task-delete {
+  align-self: center;
+  flex: 0 0 auto;
+  padding: 4px 5px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  font-size: 10px;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.sidebar-task:hover .sidebar-task-delete,
+.sidebar-task:focus-within .sidebar-task-delete {
+  opacity: 1;
+}
+
+.sidebar-task-delete:hover {
+  color: #ff9a9a;
+  background: rgba(255, 122, 122, 0.1);
+}
+
+@media (max-width: 760px) {
+  .sidebar-task-delete {
+    opacity: 1;
+  }
+}

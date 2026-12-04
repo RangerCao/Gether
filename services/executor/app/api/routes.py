@@ -48,6 +48,7 @@ class DiscoveryRequest(BaseModel):
 
 class DiscoveryConfirmRequest(BaseModel):
     selected_ids: list[str] | None = None
+    user_id: str | None = None
 
 
 class ResumeReportRequest(BaseModel):
@@ -155,7 +156,9 @@ async def confirm_discovery(
     if service is None:
         raise HTTPException(status_code=404, detail={"code": "DISCOVERY_DISABLED"})
     try:
-        task_id = await service.confirm(session_id, payload.selected_ids)
+        task_id = await service.confirm(
+            session_id, payload.selected_ids, user_id=payload.user_id
+        )
     except DiscoveryError as exc:
         raise HTTPException(status_code=422, detail={"code": "DISCOVERY_CONFIRM_FAILED", "message": str(exc)}) from exc
     return {"session_id": session_id, "task_id": task_id, "status": "PENDING"}

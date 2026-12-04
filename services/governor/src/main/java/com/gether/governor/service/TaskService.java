@@ -87,6 +87,13 @@ public class TaskService {
         return task;
     }
 
+    public void delete(UUID taskId, UUID userId) {
+        TaskView task = requireAccess(taskId, userId);
+        if (!repository.delete(task.id())) {
+            throw new TaskNotFoundException(taskId);
+        }
+    }
+
     public List<TaskSummary> list(UUID userId, int limit) {
         int bounded = Math.max(1, Math.min(limit, 50));
         return repository.listByUser(userId, bounded);

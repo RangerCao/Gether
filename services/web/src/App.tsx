@@ -41,10 +41,15 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [history, setHistory] = useState<TaskHistoryItem[]>([]);
   const [mode, setMode] = useState<"fast" | "quality">("fast");
-  const [sourceMode, setSourceMode] = useState<"search" | "single">("search");
+  const [sourceMode, setSourceMode] = useState<"search" | "single">(() =>
+    window.localStorage.getItem("gether_source_mode") === "single"
+      ? "single"
+      : "search",
+  );
   const [singleInput, setSingleInput] = useState("");
   const [singleQuestion, setSingleQuestion] = useState("");
   const [minViews, setMinViews] = useState("");
+  const [showVideoList, setShowVideoList] = useState(true);
   const autoRetried = useRef<Set<string>>(new Set());
   // 只有本次会话中新发起的任务才自动继续研报；刷新页面时不自动调用 LLM。
   const [autoReport, setAutoReport] = useState(false);
@@ -279,8 +284,17 @@ export default function App() {
   function switchMode(next: "search" | "single") {
     if (next === sourceMode) return;
     setSourceMode(next);
+    window.localStorage.setItem("gether_source_mode", next);
+    setShowVideoList(true);
     setSession(null);
     setSelected(new Set());
+    setTaskId(null);
+    setTaskStatus(null);
+    setTaskProgress(0);
+    setTaskEvidence(0);
+    setStageMessage(null);
+    setAutoReport(false);
+    window.localStorage.removeItem("gether_task_id");
     setError(null);
     setErrorInfo(null);
     setNotice(null);
@@ -327,6 +341,11 @@ export default function App() {
     setTaskEvidence(item.evidence_count);
     setStageMessage(null);
     setSession(null);
+    const nextMode = item.question.startsWith("单视频研报")
+      ? "single"
+      : "search";
+    setSourceMode(nextMode);
+    window.localStorage.setItem("gether_source_mode", nextMode);
     setSelected(new Set());
     setError(item.error_message ?? null);
     setNotice(
@@ -340,6 +359,34 @@ export default function App() {
     window.setTimeout(() => {
       document.getElementById("report")?.scrollIntoView({ behavior: "smooth" });
     }, 200);
+  }
+
+  async function handleDeleteTask(item: TaskHistoryItem) {
+    if (!window.confirm(`删除任务「${item.question || item.id.slice(0, 8)}」？此操作不可恢复。`)) {
+      return;
+    }
+    try {
+      await api.deleteTask(item.id);
+      setHistory((current) => current.filter((task) => task.id !== item.id));
+      if (taskId === item.id) closeTask();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  function closeTask() {
+    setTaskId(null);
+    setTaskStatus(null);
+    setTaskProgress(0);
+    setTaskEvidence(0);
+    setStageMessage(null);
+    setAutoReport(false);
+    setSession(null);
+    setSelected(new Set());
+    setError(null);
+    setErrorInfo(null);
+    setNotice(null);
+    window.localStorage.removeItem("gether_task_id");
   }
 
   async function handleParse() {
@@ -361,165 +408,293 @@ export default function App() {
   }
 
   return (
-    <main className="shell">
-      <header className="hero">
-        <div className="hero-top">
-          <p className="eyebrow">Gether · Discovery</p>
-          <div className="hero-actions">
-            {taskId && (
-              <a className="nav-link" href="#report">
-                研报工作台 ↓
-              </a>
-            )}
-            <span className={`status-chip ${health ? "ok" : ""}`}>
-              {health ? `执行层 ${health.status}` : "连接中"}
-            </span>
+    <div className="app-shell">
+      <aside className="app-sidebar">
+        <div className="brand-lockup">
+          <span className="brand-mark">G</span>
+          <div>
+            <b>Gether</b>
+            <span>video research workspace</span>
           </div>
         </div>
-        <h1 className="hero-slogan">
-          <span className="slogan-accent">Gether</span>{" "}
-          <span className="slogan-rest">what you want to know</span>
-        </h1>
-        <p className="lede">
-          从尽可能广的社交媒体视频范围中收集证据，
-          生成尽可能准确、忠于原视频内容的研报。
-        </p>
-      </header>
 
-      <div className="mode-tabs" role="tablist" aria-label="研报模式">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={sourceMode === "search"}
-          className={`mode-tab ${sourceMode === "search" ? "active" : ""}`}
-          onClick={() => switchMode("search")}
-        >
-          按问题检索多视频
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={sourceMode === "single"}
-          className={`mode-tab ${sourceMode === "single" ? "active" : ""}`}
-          onClick={() => switchMode("single")}
-        >
-          单个视频研报
-        </button>
-      </div>
+        <div className="sidebar-context">
+          <span>当前工作区</span>
+          <b>视频证据研究</b>
+          <small>两种研究方式，同一套证据链</small>
+        </div>
 
-      <section className="steps">
-        {sourceMode === "search" ? (
-          <>
-            <span className="step active">01 提问</span>
-            <span className="step">02 自动选片</span>
-            <span className="step">03 自动解析</span>
-            <span className="step">04 自动研报</span>
-          </>
-        ) : (
-          <>
-            <span className="step active">01 提供 BV / 链接</span>
-            <span className="step">02 解析原片</span>
-            <span className="step">03 生成研报</span>
-          </>
-        )}
-      </section>
-
-      {sourceMode === "search" ? (
-        <form className="discover-form" onSubmit={handleDiscover}>
-          <input
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            placeholder="例如：AI 编程工具真的能提升开发效率吗？"
-            aria-label="研究问题"
-          />
-          <label className="min-views-field">
-            <span>播放量 ≥</span>
-            <input
-              type="number"
-              min="0"
-              step="1000"
-              value={minViews}
-              onChange={(event) => setMinViews(event.target.value)}
-              placeholder="默认 8000"
-              aria-label="最低播放量"
-            />
-          </label>
-          <select
-            className="mode-select"
-            value={mode}
-            onChange={(event) => setMode(event.target.value as "fast" | "quality")}
-            aria-label="解析模式"
+        <nav className="mode-nav" aria-label="研究模式">
+          <button
+            type="button"
+            className={`mode-link ${sourceMode === "search" ? "active" : ""}`}
+            aria-current={sourceMode === "search" ? "page" : undefined}
+            onClick={() => switchMode("search")}
           >
-            <option value="fast">快速模式 · 并行研报 / 4 个视频</option>
-            <option value="quality">高质量 · 串行审稿 / 8 个视频</option>
-          </select>
-          <button disabled={busy || question.trim().length < 2}>
-            {busy ? "检索并准备解析中…" : "检索并生成研报"}
+            <span className="mode-link-name">多视频研究</span>
+            <span className="mode-link-desc">比较多个来源，找出共识与分歧</span>
           </button>
-        </form>
-      ) : (
-        <form className="discover-form single-form" onSubmit={handleSingle}>
-          <div className="single-fields">
-            <input
-              value={singleInput}
-              onChange={(event) => setSingleInput(event.target.value)}
-              placeholder="BV1xx411c7mD 或 https://www.bilibili.com/video/BV…"
-              aria-label="B站视频 BV 号或链接"
-            />
-            <input
-              value={singleQuestion}
-              onChange={(event) => setSingleQuestion(event.target.value)}
-              placeholder="（可选）你想从这条视频里确认什么？留空则做完整总结"
-              aria-label="针对视频的问题"
-            />
+          <button
+            type="button"
+            className={`mode-link ${sourceMode === "single" ? "active" : ""}`}
+            aria-current={sourceMode === "single" ? "page" : undefined}
+            onClick={() => switchMode("single")}
+          >
+            <span className="mode-link-name">单视频研报</span>
+            <span className="mode-link-desc">把一个 B站视频读成可回查的研报</span>
+          </button>
+        </nav>
+
+        <div className="sidebar-recent">
+          <div className="sidebar-section-head">
+            <span>最近任务</span>
+            <span>{history.length}</span>
           </div>
-          <select
-            className="mode-select"
-            value={mode}
-            onChange={(event) => setMode(event.target.value as "fast" | "quality")}
-            aria-label="解析模式"
-          >
-            <option value="fast">快速模式 · 并行写作</option>
-            <option value="quality">高质量 · 逐章审稿</option>
-          </select>
-          <button disabled={busy || !singleInput.trim()}>
-            {busy ? "正在提交…" : "生成单视频研报"}
-          </button>
-        </form>
-      )}
+          <div className="sidebar-task-list">
+            {history.length === 0 ? (
+              <p className="sidebar-empty">还没有任务。</p>
+            ) : (
+              history.slice(0, 6).map((item) => (
+                <div
+                  className={`sidebar-task ${item.id === taskId ? "active" : ""}`}
+                  key={item.id}
+                >
+                  <button
+                    type="button"
+                    className="sidebar-task-main"
+                    onClick={() => openTask(item)}
+                  >
+                    <span className={`task-dot ${item.status.toLowerCase()}`} />
+                    <span className="sidebar-task-body">
+                      <span className="sidebar-task-title">
+                        {item.question || "未命名任务"}
+                      </span>
+                      <span className="sidebar-task-meta">
+                        {item.status} · {item.evidence_count} 证据
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="sidebar-task-delete"
+                    onClick={() => void handleDeleteTask(item)}
+                    aria-label={`删除任务 ${item.question || item.id}`}
+                    title="删除任务"
+                  >
+                    删除
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
 
-      {history.length > 0 && (
-        <section className="history-section">
-          <div className="session-head">
-            <div>
-              <p className="eyebrow">最近任务</p>
-              <h2>继续之前的研究</h2>
+        <div className="sidebar-footer">
+          <span className={`engine-status ${health ? "ok" : ""}`}>
+            <i />
+            {health ? "执行层在线" : "正在连接执行层"}
+          </span>
+          <span>v0.1</span>
+        </div>
+      </aside>
+
+      <div className="app-main">
+        <header className="topbar">
+          <div className="breadcrumb">
+            <span>工作台</span>
+            <span>/</span>
+            <b>{sourceMode === "search" ? "多视频研究" : "单视频研报"}</b>
+          </div>
+          <div className="topbar-actions">
+            {taskId && <a className="nav-link" href="#report">当前任务 ↓</a>}
+            <span className="topbar-version">Local workspace</span>
+          </div>
+        </header>
+
+        <div className="main-content">
+          {!taskId && (
+          <header className="page-head">
+            <div className="page-head-copy">
+              <p className="page-kicker">
+                {sourceMode === "search" ? "多视频研究" : "单视频研报"}
+              </p>
+              <h1>
+                {sourceMode === "search"
+                  ? "用多个视频，回答一个问题"
+                  : "把一条视频，读成一份研报"}
+              </h1>
+              <p className="page-desc">
+                {sourceMode === "search"
+                  ? "输入需要比较的研究问题，系统会检索多个来源、解析长视频，并把共识与分歧整理成一份可回查的研报。"
+                  : "输入 B站 BV 号或链接，直接解析原片，生成带时间轴、证据缺口和可回查引用的六段式研报。"}
+              </p>
             </div>
-            <span className="muted">{history.length} 条</span>
-          </div>
-          <div className="history-grid">
-            {history.slice(0, 8).map((item) => (
-              <button
-                type="button"
-                className={`history-card ${item.id === taskId ? "active" : ""}`}
-                key={item.id}
-                onClick={() => openTask(item)}
-              >
-                <span className={`task-dot ${item.status.toLowerCase()}`} />
-                <span className="history-question">
-                  {item.question || "未命名任务"}
+            <div className="page-head-meta">
+              <span className="page-head-count">
+                {sourceMode === "search" ? "多来源" : "单条视频"}
+              </span>
+              <span className="page-head-note">
+                {sourceMode === "search" ? "自动选片 · 证据优先" : "原片解析 · 时间轴回查"}
+              </span>
+            </div>
+          </header>
+
+          )}
+
+          {!taskId && (
+          <section className="mode-stage" aria-label="当前研究模式">
+            <div className="process-steps">
+              {(sourceMode === "search"
+                ? ["提出问题", "检索与选片", "解析原片", "生成研报"]
+                : ["提供视频", "解析原片", "生成研报"]
+              ).map((label, index) => (
+                <span
+                  className={`process-step ${taskId ? "reached" : index === 0 ? "active" : ""}`}
+                  key={label}
+                >
+                  {label}
                 </span>
-                <span className="history-meta">
-                  {item.status} · {item.progress}% · {item.evidence_count} 证据
-                </span>
-                <span className="history-time">
-                  {new Date(item.created_at).toLocaleString("zh-CN")}
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+              ))}
+            </div>
+
+            {sourceMode === "search" ? (
+              <form className="composer multi-composer" onSubmit={handleDiscover}>
+                <div className="composer-head">
+                  <div>
+                    <b>从一个研究问题开始</b>
+                    <p>系统会自动拆解问题、检索视频并选择覆盖不同立场的来源。</p>
+                  </div>
+                  <span className="composer-hint">快速模式默认 4 个视频</span>
+                </div>
+                <input
+                  className="composer-question"
+                  value={question}
+                  onChange={(event) => setQuestion(event.target.value)}
+                  placeholder="例如：AI 编程工具真的能提升开发效率吗？"
+                  aria-label="研究问题"
+                />
+                <div className="composer-controls">
+                  <label className="control-field">
+                    <span>最低播放量</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1000"
+                      value={minViews}
+                      onChange={(event) => setMinViews(event.target.value)}
+                      placeholder="默认 8000"
+                      aria-label="最低播放量"
+                    />
+                  </label>
+                  <label className="control-field">
+                    <span>解析模式</span>
+                    <select
+                      value={mode}
+                      onChange={(event) => setMode(event.target.value as "fast" | "quality")}
+                    >
+                      <option value="fast">快速 · 并行研报</option>
+                      <option value="quality">高质量 · 逐章审稿</option>
+                    </select>
+                  </label>
+                  <button className="primary-action" disabled={busy || question.trim().length < 2}>
+                    {busy ? "正在检索…" : "检索并生成研报"}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="single-layout">
+                <form className="composer single-composer" onSubmit={handleSingle}>
+                  <div className="composer-head">
+                    <div>
+                      <b>给一条视频做完整研报</b>
+                      <p>固定六段式结构：结论、脉络、观点与依据、关键数据、局限、行动建议。</p>
+                    </div>
+                    <span className="composer-hint">支持 BV 号 / 完整链接</span>
+                  </div>
+                  <label className="composer-field">
+                    <span>B站视频</span>
+                    <input
+                      value={singleInput}
+                      onChange={(event) => setSingleInput(event.target.value)}
+                      placeholder="BV1xx411c7mD 或 https://www.bilibili.com/video/BV…"
+                      aria-label="B站视频 BV 号或链接"
+                    />
+                  </label>
+                  <label className="composer-field">
+                    <span>想确认什么（可选）</span>
+                    <input
+                      value={singleQuestion}
+                      onChange={(event) => setSingleQuestion(event.target.value)}
+                      placeholder="留空则做完整总结"
+                      aria-label="针对视频的问题"
+                    />
+                  </label>
+                  <div className="composer-controls">
+                    <label className="control-field">
+                      <span>解析模式</span>
+                      <select
+                        value={mode}
+                        onChange={(event) => setMode(event.target.value as "fast" | "quality")}
+                      >
+                        <option value="fast">快速 · 并行写作</option>
+                        <option value="quality">高质量 · 逐章审稿</option>
+                      </select>
+                    </label>
+                    <button className="primary-action" disabled={busy || !singleInput.trim()}>
+                      {busy ? "正在提交…" : "生成单视频研报"}
+                    </button>
+                  </div>
+                </form>
+                <aside className="single-outcomes">
+                  <p className="outcomes-label">你会得到</p>
+                  <ol>
+                    <li>视频信息卡与一句话结论</li>
+                    <li>按时间轴铺开的内容脉络</li>
+                    <li>核心观点、依据与关键数据</li>
+                    <li>论证质量、证据缺口与行动建议</li>
+                  </ol>
+                  <p className="outcomes-note">
+                    引用可以回跳到原片时间点；不做跨视频冲突检测，单视频只做证据完整性判断。
+                  </p>
+                </aside>
+              </div>
+            )}
+          </section>
+          )}
+
+          {taskId && (
+            <>
+              <header className="page-head task-page-head">
+                <div className="page-head-copy">
+                  <p className="page-kicker">
+                    当前任务 · {taskStatus ?? "PENDING"}
+                  </p>
+                  <h1>
+                    {sourceMode === "single" ? "单视频研报" : "多视频研究"}
+                  </h1>
+                  <p className="page-desc">
+                    {stageMessage ??
+                      (taskStatus === "PARSING"
+                        ? "正在解析视频并建立证据链。"
+                        : taskStatus === "PLANNING"
+                          ? "解析完成，正在准备研报大纲。"
+                          : "任务已完成，研报与证据已归档。")}
+                  </p>
+                </div>
+                <button className="ghost-action" type="button" onClick={closeTask}>
+                  返回研究入口
+                </button>
+              </header>
+              <div className="task-progress-strip">
+                <div>
+                  <b>{taskStatus ?? "PENDING"}</b>
+                  <span>{taskEvidence} 条证据</span>
+                  {stageMessage && <span>{stageMessage}</span>}
+                </div>
+                <div className="task-progress-value">{taskProgress}%</div>
+              </div>
+            </>
+          )}
 
       {error && (
         <div className="error-detail">
@@ -564,9 +739,20 @@ export default function App() {
                 <p className="muted">检索改写：{session.rewritten_question}</p>
               )}
             </div>
-            <div className="session-stats">
-              <span>{session.candidates.length} 个候选</span>
-              <strong>{selected.size} 个已选</strong>
+            <div className="session-actions">
+              <button
+                type="button"
+                className="list-toggle"
+                onClick={() => setShowVideoList((value) => !value)}
+              >
+                {showVideoList
+                  ? "收起视频列表"
+                  : `展开视频列表 · ${session.candidates.length}`}
+              </button>
+              <div className="session-stats">
+                <span>{session.candidates.length} 个候选</span>
+                <strong>{selected.size} 个已选</strong>
+              </div>
             </div>
           </div>
 
@@ -613,6 +799,7 @@ export default function App() {
             </p>
           )}
 
+          {showVideoList && (
           <section className="candidate-list">
             {session.candidates.map((candidate) => {
               const active = selected.has(candidate.candidate_id);
@@ -692,6 +879,7 @@ export default function App() {
               );
             })}
           </section>
+          )}
 
           <div className="confirm-bar">
             <div>
@@ -781,10 +969,12 @@ export default function App() {
         />
       )}
 
-      <footer>
-        <span>B站搜索 · 播放量过滤 · 覆盖优先 MMR</span>
-        <span>Gether P2.6</span>
-      </footer>
-    </main>
+          <footer className="app-footer">
+            <span>B站 / YouTube 视频证据 · 时间戳回链</span>
+            <span>Gether · evidence-first research</span>
+          </footer>
+        </div>
+      </div>
+    </div>
   );
 }

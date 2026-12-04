@@ -550,7 +550,9 @@ export default function ReportWorkspace({
               </div>
               <div className="trace-list">
                 {events.length === 0 ? (
-                  <p className="muted">等待生成事件…</p>
+                  <p className="muted">
+                    {report ? "历史研报不保留本次生成轨迹。" : "等待生成事件…"}
+                  </p>
                 ) : (
                   events.map((item, index) => (
                     <div className="trace-item" key={`${item}-${index}`}>

@@ -95,6 +95,10 @@ public class TaskRepository {
         return !updated.isEmpty();
     }
 
+    public boolean delete(UUID id) {
+        return jdbc.update("DELETE FROM tasks WHERE id = ?", id) > 0;
+    }
+
     public int activeCount(UUID userId) {
         Integer count = jdbc.queryForObject(
                 "SELECT count(*) FROM tasks WHERE user_id = ? "

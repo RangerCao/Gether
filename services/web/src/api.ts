@@ -179,6 +179,9 @@ async function request<T>(
     await resetToken();
     return request<T>(path, init, false);
   }
+  if (response.status === 204) {
+    return undefined as T;
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     const detail = body?.detail;
@@ -221,8 +224,20 @@ export const api = {
         body: JSON.stringify({ selected_ids: selectedIds }),
       },
     ),
-  getTask: (taskId: string) =>
-    request<TaskDetail>(`/api/tasks/${taskId}`),
+  deleteTask: (taskId: string) =>
+    request<void>(`/api/tasks/${taskId}`, { method: "DELETE" }),
+  getTask: async (taskId: string) => {
+    const data = await request<Record<string, unknown>>(`/api/tasks/${taskId}`);
+    return {
+      ...data,
+      evidence_count: Number(data.evidence_count ?? data.evidenceCount ?? 0),
+      video_count: Number(data.video_count ?? data.videoCount ?? 0),
+      error_code: (data.error_code ?? data.errorCode ?? null) as string | null,
+      error_message: (data.error_message ?? data.errorMessage ?? null) as string | null,
+      created_at: String(data.created_at ?? data.createdAt ?? ""),
+      updated_at: String(data.updated_at ?? data.updatedAt ?? ""),
+    } as TaskDetail;
+  },
   createSingle: (
     input: string,
     question?: string,
@@ -236,8 +251,19 @@ export const api = {
         ...(question ? { question } : {}),
       }),
     }),
-  listTasks: (limit = 12) =>
-    request<TaskHistoryItem[]>(`/api/tasks?limit=${limit}`),
+  listTasks: async (limit = 12) => {
+    const items = await request<Record<string, unknown>[]>(`/api/tasks?limit=${limit}`);
+    return items.map((data) => ({
+      ...data,
+      evidence_count: Number(data.evidence_count ?? data.evidenceCount ?? 0),
+      video_count: Number(data.video_count ?? data.videoCount ?? 0),
+      error_code: (data.error_code ?? data.errorCode ?? null) as string | null,
+      error_message: (data.error_message ?? data.errorMessage ?? null) as string | null,
+      created_at: String(data.created_at ?? data.createdAt ?? ""),
+      updated_at: String(data.updated_at ?? data.updatedAt ?? ""),
+      question: String(data.question ?? ""),
+    })) as TaskHistoryItem[];
+  },
   parseTask: (taskId: string) =>
     request<{ task_id: string; status: string; accepted: boolean }>(
       `/api/tasks/${taskId}/parse`,
