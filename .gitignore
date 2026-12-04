@@ -55,6 +55,10 @@ Thumbs.db
 .vscode/
 *.iml
 
+# --- 本地 Agent 数据（记忆/会话，不共享）---
+.workbuddy/
+
 # 测试字幕 fixture 需要保留
 !services/executor/tests/fixtures/**/*.srt
 !services/executor/tests/fixtures/**/*.vtt
+services/web/.vitest-cache/
