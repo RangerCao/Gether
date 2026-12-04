@@ -18,7 +18,7 @@ mkdir -p "$RUN_DIR" "$LOG_DIR"
 if [[ -f "$ROOT/.env" ]]; then
   set -a
   # shellcheck disable=SC1091
-  source "$ROOT/.env"
+  source <(sed 's/\r$//' "$ROOT/.env")
   set +a
 fi
 

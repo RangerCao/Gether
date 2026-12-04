@@ -21,7 +21,7 @@ mkdir -p "$RUN_DIR" "$LOG_DIR"
 if [[ -f "$ROOT/.env" ]]; then
   set -a
   # shellcheck disable=SC1091
-  source "$ROOT/.env"
+  source <(sed 's/\r$//' "$ROOT/.env")
   set +a
 fi
 
@@ -39,6 +39,10 @@ warn() { printf '  ! %s\n' "$*"; }
 fail() { printf '\n[Gether] ERROR: %s\n' "$*" >&2; exit 1; }
 
 docker_ok() { docker info >/dev/null 2>&1; }
+
+is_wsl() {
+  [[ -n "${WSL_DISTRO_NAME:-}" ]] || grep -qi microsoft /proc/version 2>/dev/null
+}
 
 launch_docker() {
   case "$(uname -s)" in
@@ -60,7 +64,22 @@ launch_docker() {
       return 0
       ;;
     Linux)
-      (sudo systemctl start docker >/dev/null 2>&1 || true)
+      if is_wsl; then
+        # WSL 里通常连的是 Windows Docker Desktop，不要用 sudo 启动 Linux docker
+        local exe
+        for exe in "/mnt/c/Program Files/Docker/Docker/Docker Desktop.exe"; do
+          if [[ -f "$exe" ]]; then
+            ("$exe" >/dev/null 2>&1 &) || true
+            return 0
+          fi
+        done
+        return 1
+      fi
+      if command -v systemctl >/dev/null 2>&1; then
+        sudo -n systemctl start docker >/dev/null 2>&1 || true
+      elif command -v service >/dev/null 2>&1; then
+        sudo -n service docker start >/dev/null 2>&1 || true
+      fi
       return 0
       ;;
   esac
@@ -76,8 +95,9 @@ ensure_docker() {
   if ! launch_docker; then
     fail "找不到 Docker Desktop。请先安装并手动启动 Docker，然后重试。"
   fi
-  local i
-  for i in $(seq 1 90); do
+  local i limit=90
+  is_wsl && limit=45
+  for i in $(seq 1 "$limit"); do
     if docker_ok; then
       ok "Docker 已就绪"
       return
@@ -85,6 +105,9 @@ ensure_docker() {
     if (( i % 5 == 0 )); then printf '  等待 Docker 启动… %ss\n' "$((i * 2))"; fi
     sleep 2
   done
+  if is_wsl; then
+    fail "WSL 连不上 Docker。请先在 Windows 打开 Docker Desktop，并在 Settings → Resources → WSL Integration 勾选当前发行版；或直接在 Windows 双击 start.bat。"
+  fi
   fail "Docker 启动超时。请手动打开 Docker Desktop，确认 WSL2 后端正常后重试。"
 }
 
@@ -95,10 +118,14 @@ ensure_env() {
     warn "默认可能没有 LLM Key；离线演示可把 .env 里的 LLM_PROVIDER 改为 mock"
   else
     ok ".env 已存在"
+    if grep -q $'\r' "$ROOT/.env"; then
+      sed -i 's/\r$//' "$ROOT/.env"
+      warn "已修正 .env 的 Windows 换行（CRLF → LF）"
+    fi
   fi
   set -a
   # shellcheck disable=SC1091
-  source "$ROOT/.env"
+  source <(sed 's/\r$//' "$ROOT/.env")
   set +a
 }
 
