@@ -16,6 +16,7 @@ dependencies = [
     "imageio-ffmpeg>=0.5.1",
     "langgraph>=1.0.0",
     "langgraph-checkpoint-postgres>=3.0.0",
+    "prometheus-client>=0.20.0",
 ]
 
 [project.optional-dependencies]

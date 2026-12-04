@@ -5,11 +5,13 @@ from __future__ import annotations
 import logging
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 
 from app import __version__
+from app.core.metrics import SSE_CONNECTIONS
 from app.discovery.service import DiscoveryError
 from app.graph.service import ReportError
 from app.index.service import IndexNotFound
@@ -19,6 +21,11 @@ from app.single.service import SingleVideoError
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+@router.get("/metrics", include_in_schema=False)
+async def metrics_endpoint() -> Response:
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 class NormalizeRequest(BaseModel):
@@ -275,8 +282,19 @@ async def resume_report_stream(
     task_id: str, payload: ResumeReportRequest, request: Request
 ) -> StreamingResponse:
     service = request.app.state.report_service
+
+    async def tracked_stream():
+        SSE_CONNECTIONS.inc()
+        try:
+            async for chunk in service.stream_resume(
+                task_id, outline=payload.outline, approved=payload.approved
+            ):
+                yield chunk
+        finally:
+            SSE_CONNECTIONS.dec()
+
     return StreamingResponse(
-        service.stream_resume(task_id, outline=payload.outline, approved=payload.approved),
+        tracked_stream(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

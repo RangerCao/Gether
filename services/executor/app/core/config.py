@@ -144,6 +144,9 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = 120
     llm_max_retries: int = 3
     llm_concurrency: int = 6
+    # 成本估算，0 表示不计算；按当前供应商每 1k token 的价格配置。
+    llm_input_cost_per_1k: float = 0.0
+    llm_output_cost_per_1k: float = 0.0
     llm_json_mode: bool = True
     llm_fallback_model: str | None = None
 

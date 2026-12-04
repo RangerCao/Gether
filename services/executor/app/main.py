@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from app.api.routes import router
 from app.core.callbacks import CallbackClient
 from app.core.config import PROJECT_ROOT, Settings, get_settings
 from app.core.logging import configure_logging, get_logger
+from app.core.metrics import observe_http
 from app.core.storage import build_storage
 from app.discovery.bilibili_api import BilibiliApiSearchProvider
 from app.discovery.metadata import BilibiliMetadataClient
@@ -180,6 +182,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(router)
+
+    @app.middleware("http")
+    async def http_metrics(request: Request, call_next):
+        if request.url.path == "/metrics":
+            return await call_next(request)
+        started = time.perf_counter()
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            route = request.scope.get("route")
+            path = getattr(route, "path", request.url.path)
+            observe_http(request.method, path, status, time.perf_counter() - started)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error_handler(request: Request, exc: RequestValidationError):

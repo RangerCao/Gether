@@ -9,6 +9,7 @@ from typing import Any
 
 from app.contracts import TaskStatus, VideoRef
 from app.core.callbacks import CallbackClient
+from app.core.metrics import observe_stage, record_stage_failure, record_task_failure
 from app.ingest.pipeline import IngestPipeline
 from app.ingest.sources.registry import SourceRegistry
 from app.repository import InvalidTaskTransition, TaskRepository
@@ -144,6 +145,7 @@ class ParseService:
             }
             if elapsed_ms is not None:
                 payload["elapsed_ms"] = elapsed_ms
+                observe_stage(stage, elapsed_ms / 1000)
             await notify("stage", payload)
 
         async def parse_one(index: int, item: Any) -> None:
@@ -187,6 +189,8 @@ class ParseService:
             except Exception as exc:
                 code = getattr(exc, "code", "PARSE_FAILED")
                 message = getattr(exc, "message", str(exc))
+                record_task_failure(code)
+                record_stage_failure("parse_video", code)
                 failures.append(
                     {"url": self._url_of(item), "code": code, "message": message}
                 )
