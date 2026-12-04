@@ -11,6 +11,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
+bash -c "sed -i 's/\r$//' scripts/*.sh .githooks/* 2>/dev/null"
 bash scripts/start_all.sh %*
 if errorlevel 1 (
   echo.
@@ -19,7 +20,11 @@ if errorlevel 1 (
   exit /b 1
 )
 
+if /i "%1"=="check" exit /b 0
+if /i "%1"=="status" exit /b 0
+if /i "%1"=="stop" exit /b 0
+
 echo.
 echo [Gether] 启动完成，浏览器已打开。关闭本窗口不会停止服务。
-echo          停止服务：bash scripts/start_all.sh stop
+echo   停止服务: bash scripts/start_all.sh stop
 pause

@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 # Gether 本地开发脚本（Windows Git Bash / Linux / macOS 通用）
+# 兼容被 sh / dash 调用：重新用 bash 执行，避免 pipefail 报错。
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec bash "$0" "$@"
+fi
 set -euo pipefail
 
 # 将模型/包缓存固定到 D 盘，避免 C 盘被占满（Windows Git Bash）

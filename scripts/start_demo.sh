@@ -4,6 +4,10 @@
 #   bash scripts/start_demo.sh start
 #   bash scripts/start_demo.sh status
 #   bash scripts/start_demo.sh stop
+# 兼容被 sh / dash 调用：重新用 bash 执行，避免 pipefail 报错。
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec bash "$0" "$@"
+fi
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -5,6 +5,7 @@ set MSYS_NO_PATHCONV=1
 
 where bash >nul 2>nul
 if %errorlevel%==0 (
+  bash -c "sed -i 's/\r$//' scripts/*.sh .githooks/* 2>/dev/null"
   bash scripts/start_demo.sh start
 ) else (
   if exist "C:\Program Files\Git\bin\bash.exe" (

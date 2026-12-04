@@ -9,6 +9,10 @@
 #   bash scripts/test.sh all           fast + java + integration
 #
 # 选项：--base <ref>  --strict（跳过视为失败）  --input <BV/链接>
+# 兼容被 sh / dash 调用：重新用 bash 执行，避免 pipefail 报错。
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec bash "$0" "$@"
+fi
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
