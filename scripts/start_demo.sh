@@ -61,20 +61,20 @@ ensure_docker() {
 
 ensure_postgres() {
   local name
-  for name in gether-postgres-local gether-postgres; do
-    if docker inspect "$name" >/dev/null 2>&1; then
-      docker start "$name" >/dev/null 2>&1 || true
-      for _ in $(seq 1 30); do
-        if docker exec "$name" pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
-          log "PostgreSQL 已就绪（$name:$POSTGRES_PORT）"
-          return
-        fi
-        sleep 1
-      done
-      fail "PostgreSQL 容器未就绪：$name"
-    fi
+  # 优先使用 compose 管理的 gether-postgres，再回退到旧的 local 容器。
+  for name in gether-postgres gether-postgres-local; do
+    docker inspect "$name" >/dev/null 2>&1 || continue
+    docker start "$name" >/dev/null 2>&1 || true
+    for _ in $(seq 1 30); do
+      if docker exec "$name" pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
+        log "PostgreSQL 已就绪（$name:$POSTGRES_PORT）"
+        return
+      fi
+      sleep 1
+    done
+    log "容器 $name 未就绪，尝试下一个"
   done
-  fail "找不到 gether-postgres-local / gether-postgres，请先执行 bash scripts/dev.sh up"
+  fail "找不到可用的 PostgreSQL 容器，请先执行 bash scripts/dev.sh up"
 }
 
 ensure_governor() {

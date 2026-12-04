@@ -115,7 +115,7 @@ bash scripts/start_all.sh stop     # 停止应用与基础设施
 脚本会自动完成：
 
 1. 拉起 Docker Desktop（未运行时）并等待引擎就绪
-2. 启动 PostgreSQL / MinIO / Redis，必要时补数据库迁移
+2. 启动 PostgreSQL（MinIO 仅 OCR 需要，拉取失败不影响主链路），必要时补数据库迁移
 3. 检查 Python venv、前端 `node_modules`、治理层 jar，缺失时自动安装/构建
 4. 启动 Java Governor / Python Executor / 前端
 5. 健康检查通过后打开 `http://localhost:5173`

@@ -113,8 +113,19 @@ sync_web_env() {
 }
 
 ensure_infra() {
-  step "启动 Postgres / MinIO / Redis"
-  bash "$ROOT/scripts/dev.sh" up >/dev/null || fail "基础设施启动失败，请查看 docker ps / .run/logs"
+  step "启动 Postgres"
+  # Gether 运行时不依赖 Redis；MinIO 只用于 OCR 截图上传，失败不阻塞主链路。
+  local -a compose
+  if docker compose version >/dev/null 2>&1; then
+    compose=(docker compose --env-file "$ROOT/.env" -f "$ROOT/infra/docker-compose.yml")
+  else
+    compose=(docker-compose --env-file "$ROOT/.env" -f "$ROOT/infra/docker-compose.yml")
+  fi
+  "${compose[@]}" up -d postgres >/dev/null \
+    || fail "Postgres 启动失败，请查看 docker ps / .run/logs"
+  if ! "${compose[@]}" up -d minio >/dev/null 2>&1; then
+    warn "MinIO 未启动（镜像拉取失败），OCR 截图上传不可用，其余功能正常"
+  fi
   local i
   for i in $(seq 1 60); do
     if docker exec gether-postgres pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
