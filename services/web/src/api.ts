@@ -252,7 +252,9 @@ export const api = {
       }),
     }),
   listTasks: async (limit = 12) => {
-    const items = await request<Record<string, unknown>[]>(`/api/tasks?limit=${limit}`);
+    const items = await request<Record<string, unknown>[]>(`/api/tasks?limit=${limit}`, {
+      cache: "no-store",
+    });
     return items.map((data) => ({
       ...data,
       evidence_count: Number(data.evidence_count ?? data.evidenceCount ?? 0),

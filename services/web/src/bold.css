@@ -1553,3 +1553,156 @@ textarea,
     break-inside: avoid;
   }
 }
+
+/* ---------- 通用确认框（随主题变量切换） ---------- */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(10 10 10 / 58%);
+  backdrop-filter: blur(7px);
+  animation: confirm-fade 0.16s var(--bold-ease) both;
+}
+
+.confirm-dialog {
+  position: relative;
+  width: min(480px, 100%);
+  padding: 22px 22px 16px;
+  color: var(--bold-ink);
+  background: var(--bold-panel);
+  border: 3px solid var(--bold-ink);
+  box-shadow:
+    10px 10px 0 var(--bold-acid),
+    15px 15px 0 rgb(10 10 10 / 18%);
+  animation: confirm-rise 0.2s var(--bold-ease) both;
+}
+
+.confirm-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  font: 800 10px/1 "Courier New", monospace;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.confirm-kicker > span:first-child {
+  padding: 5px 8px;
+  color: var(--bold-acid-ink);
+  background: var(--bold-acid);
+  border: 2px solid var(--bold-ink);
+}
+
+.confirm-kicker-mark {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  color: #fff;
+  background: var(--bold-red);
+  border: 2px solid var(--bold-ink);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.confirm-dialog h2 {
+  margin: 0 0 10px;
+  font-family: var(--bold-display);
+  font-size: clamp(24px, 4vw, 30px);
+  font-weight: 900;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  word-break: break-word;
+}
+
+.confirm-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--bold-muted);
+}
+
+.confirm-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.confirm-dialog-cancel,
+.confirm-dialog-submit {
+  min-width: 90px;
+  padding: 10px 16px;
+  font: 800 13px/1 var(--bold-display);
+  cursor: pointer;
+  border: 2px solid var(--bold-ink);
+  transition:
+    transform 0.14s var(--bold-ease),
+    box-shadow 0.14s var(--bold-ease),
+    background 0.14s var(--bold-ease);
+}
+
+.confirm-dialog-cancel {
+  color: var(--bold-ink);
+  background: var(--bold-paper);
+}
+
+.confirm-dialog-submit {
+  color: var(--bold-paper);
+  background: var(--bold-ink);
+}
+
+.confirm-dialog-submit.danger {
+  color: #fff;
+  background: var(--bold-red);
+}
+
+.confirm-dialog-cancel:hover,
+.confirm-dialog-submit:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 3px 3px 0 var(--bold-acid);
+}
+
+.confirm-dialog-submit:focus-visible,
+.confirm-dialog-cancel:focus-visible {
+  outline: 3px solid var(--bold-acid);
+  outline-offset: 3px;
+}
+
+.confirm-dialog-cancel:disabled,
+.confirm-dialog-submit:disabled {
+  cursor: wait;
+  opacity: 0.6;
+  transform: none;
+  box-shadow: none;
+}
+
+.confirm-hint {
+  margin: 14px 0 0;
+  font: 700 10px/1 "Courier New", monospace;
+  letter-spacing: 0.12em;
+  text-align: right;
+  color: var(--bold-muted);
+  text-transform: uppercase;
+}
+
+@keyframes confirm-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes confirm-rise {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confirm-backdrop,
+  .confirm-dialog {
+    animation: none;
+  }
+}

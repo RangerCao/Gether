@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import ReportWorkspace from "./ReportWorkspace";
+import { ConfirmDialog } from "./ConfirmDialog";
 import {
   api,
   formatDuration,
@@ -40,6 +41,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [history, setHistory] = useState<TaskHistoryItem[]>([]);
+  const [deleteTarget, setDeleteTarget] = useState<TaskHistoryItem | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [mode, setMode] = useState<"fast" | "quality">("fast");
   const [sourceMode, setSourceMode] = useState<"search" | "single">(() =>
     window.localStorage.getItem("gether_source_mode") === "single"
@@ -371,16 +374,35 @@ export default function App() {
     }, 200);
   }
 
-  async function handleDeleteTask(item: TaskHistoryItem) {
-    if (!window.confirm(`删除任务「${item.question || item.id.slice(0, 8)}」？此操作不可恢复。`)) {
-      return;
+  function handleDeleteTask(item: TaskHistoryItem) {
+    setDeleteTarget(item);
+  }
+
+  async function refreshHistory() {
+    try {
+      const items = await api.listTasks();
+      setHistory(items);
+    } catch {
+      // 刷新失败保留本地状态，避免把已删除任务又闪回来
     }
+  }
+
+  async function confirmDeleteTask() {
+    const item = deleteTarget;
+    if (!item || deleteBusy) return;
+    setDeleteBusy(true);
+    setHistory((current) => current.filter((task) => task.id !== item.id));
     try {
       await api.deleteTask(item.id);
-      setHistory((current) => current.filter((task) => task.id !== item.id));
       if (taskId === item.id) closeTask();
+      await refreshHistory();
+      setNotice("任务已删除。");
     } catch (err) {
       setError((err as Error).message);
+      await refreshHistory();
+    } finally {
+      setDeleteBusy(false);
+      setDeleteTarget(null);
     }
   }
 
@@ -978,6 +1000,20 @@ export default function App() {
           embedded
         />
       )}
+
+          <ConfirmDialog
+            open={Boolean(deleteTarget)}
+            title="删除这个任务？"
+            description={deleteTarget ? `「${deleteTarget.question || deleteTarget.id.slice(0, 8)}」的证据、研报与时间轴会一起删除，且不可恢复。` : undefined}
+            confirmLabel="确认删除"
+            cancelLabel="保留任务"
+            tone="danger"
+            busy={deleteBusy}
+            onConfirm={() => void confirmDeleteTask()}
+            onCancel={() => {
+              if (!deleteBusy) setDeleteTarget(null);
+            }}
+          />
 
           <footer className="app-footer">
             <span>B站 / YouTube 视频证据 · 时间戳回链</span>
