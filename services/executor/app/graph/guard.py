@@ -144,6 +144,18 @@ def claims_from_drafts(
     return claims, totals
 
 
+def strip_duplicate_section_heading(text: str, title: str) -> str:
+    """Writer 偶尔会在正文开头重复输出章节标题，避免前端出现双标题。"""
+    clean_title = str(title or "").strip()
+    if not clean_title:
+        return text.strip()
+    pattern = re.compile(
+        r"^\s*#{1,6}\s*" + re.escape(clean_title) + r"\s*(?:\n+|$)",
+        re.IGNORECASE,
+    )
+    return pattern.sub("", text, count=1).strip()
+
+
 def enforce_citations(
     drafts: dict[str, str],
     valid_ids: set[str],

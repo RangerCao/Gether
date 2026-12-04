@@ -16,6 +16,7 @@ from app.discovery.service import DiscoveryError
 from app.graph.service import ReportError
 from app.index.service import IndexNotFound
 from app.ingest.sources.base import SourceError
+from app.services.chat_service import ChatError
 from app.services.parse_service import TaskNotFound
 from app.single.service import SingleVideoError
 
@@ -61,6 +62,16 @@ class DiscoveryConfirmRequest(BaseModel):
 class ResumeReportRequest(BaseModel):
     outline: list[dict] | None = None
     approved: bool = True
+
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=3000)
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=3000)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=12)
 
 
 class RetrieveRequest(BaseModel):
@@ -253,6 +264,25 @@ async def _parse_and_index(service, index_service, task_id: str, auto_index: boo
         await index_service.index_task(task_id)
     except Exception:
         logger.exception("auto_index_failed task=%s", task_id)
+
+
+@router.post("/internal/tasks/{task_id}/chat")
+async def chat_report(
+    task_id: str, payload: ChatRequest, request: Request
+) -> dict:
+    service = getattr(request.app.state, "chat_service", None)
+    if service is None:
+        raise HTTPException(status_code=404, detail={"code": "CHAT_DISABLED"})
+    try:
+        return await service.answer(
+            task_id,
+            payload.message,
+            [item.model_dump() for item in payload.history],
+        )
+    except ChatError as exc:
+        raise HTTPException(
+            status_code=409, detail={"code": exc.code, "message": exc.message}
+        ) from exc
 
 
 @router.post("/internal/tasks/{task_id}/plan")

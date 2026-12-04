@@ -35,6 +35,7 @@ from app.ingest.sources.registry import SourceRegistry
 from app.llm.base import LLMClient
 from app.llm.factory import build_fallback_client, build_llm_client
 from app.repository import TaskRepository
+from app.services.chat_service import ReportChatService
 from app.services.parse_service import ParseService
 from app.single.service import SingleVideoService
 
@@ -99,6 +100,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings, storage=app.state.storage, llm=app.state.llm
     )
     app.state.report_repository = ReportRepository(settings)
+    app.state.chat_service = ReportChatService(
+        llm=app.state.llm,
+        task_repository=app.state.repository,
+        report_repository=app.state.report_repository,
+        settings=settings,
+    )
     app.state.report_service = ReportService(
         workflow=ReportWorkflow(
             llm=app.state.llm,

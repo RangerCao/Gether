@@ -3,6 +3,7 @@ import {
   formatViews,
   reportApi,
   type Citation,
+  type ChatHistoryItem,
   type OutlineSection,
   type ReportData,
   type StreamEvent,
@@ -40,6 +41,17 @@ export default function ReportWorkspace({
   const [taskId, setTaskId] = useState(initialTaskId ?? "");
   const [outlineText, setOutlineText] = useState("");
   const [hasOutline, setHasOutline] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [chatMessages, setChatMessages] = useState<
+    { role: "user" | "assistant"; content: string; citations?: Citation[] }[]
+  >([]);
+  const [chatInput, setChatInput] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [chatExpanded, setChatExpanded] = useState(false);
+  const [chatCitation, setChatCitation] = useState<Citation | null>(null);
+  const chatRef = useRef<HTMLElement | null>(null);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
   const [report, setReport] = useState<ReportData | null>(null);
   const [events, setEvents] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -55,7 +67,24 @@ export default function ReportWorkspace({
   useEffect(() => {
     if (initialTaskId) setTaskId(initialTaskId);
     setGenerationProgress(0);
+    setChatMessages([]);
+    setChatInput("");
+    setChatError(null);
+    setChatExpanded(false);
+    setChatCitation(null);
   }, [initialTaskId]);
+
+  useEffect(() => {
+    if (!chatExpanded) return;
+    const closeOnOutside = (event: PointerEvent) => {
+      if (chatRef.current && !chatRef.current.contains(event.target as Node)) {
+        setChatExpanded(false);
+        setChatCitation(null);
+      }
+    };
+    document.addEventListener("pointerdown", closeOnOutside);
+    return () => document.removeEventListener("pointerdown", closeOnOutside);
+  }, [chatExpanded]);
 
   const citationNumber = useMemo(() => {
     const map = new Map<string, number>();
@@ -270,9 +299,79 @@ export default function ReportWorkspace({
     }
   }
 
+  async function handleChat(event: FormEvent) {
+    event.preventDefault();
+    const message = chatInput.trim();
+    if (!report || !taskId.trim() || !message || chatBusy) return;
+    const history: ChatHistoryItem[] = chatMessages
+      .slice(-8)
+      .map((item) => ({ role: item.role, content: item.content }));
+    setChatInput("");
+    setChatError(null);
+    setChatMessages((current) => [...current, { role: "user", content: message }]);
+    setChatBusy(true);
+    try {
+      const result = await reportApi.chat(taskId.trim(), message, history);
+      setChatMessages((current) => [
+        ...current,
+        { role: "assistant", content: result.answer, citations: result.citations },
+      ]);
+    } catch (err) {
+      setChatError((err as Error).message);
+    } finally {
+      setChatBusy(false);
+    }
+  }
+
+  function collapseChat() {
+    setChatExpanded(false);
+    setChatCitation(null);
+  }
+
+  function renderChatAnswer(
+    message: { content: string; citations?: Citation[] },
+  ) {
+    const citations = new Map(
+      (message.citations ?? []).map((citation) => [citation.evidence_id, citation]),
+    );
+    const numbers = new Map<string, number>();
+    const parts: (string | JSX.Element)[] = [];
+    const pattern = /\[ev:([0-9a-fA-F-]{8,})\]/g;
+    let cursor = 0;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(message.content)) !== null) {
+      parts.push(message.content.slice(cursor, match.index));
+      const evidenceId = match[1];
+      const citation = citations.get(evidenceId) ?? citationsById.get(evidenceId);
+      if (!citation) {
+        parts.push(match[0]);
+      } else {
+        if (!numbers.has(evidenceId)) numbers.set(evidenceId, numbers.size + 1);
+        const number = numbers.get(evidenceId)!;
+        parts.push(
+          <button
+            type="button"
+            className="chat-cite"
+            key={`${evidenceId}-${match.index}`}
+            title={citation.quote}
+            onClick={() => {
+              setActiveCitation(citation);
+              setChatCitation(citation);
+            }}
+          >
+            [{number}] {formatClock(citation.start_ms)}
+          </button>,
+        );
+      }
+      cursor = match.index + match[0].length;
+    }
+    parts.push(message.content.slice(cursor));
+    return parts;
+  }
+
   return (
     <section
-      className={`report-workspace ${embedded ? "embedded" : ""}`}
+      className={`report-workspace ${embedded ? "embedded" : ""} ${report ? "has-chat" : ""}`}
       id="report"
     >
       {!embedded && (
@@ -349,6 +448,9 @@ export default function ReportWorkspace({
             查看完整研报 ↓
           </a>
           <div className="report-actions">
+            <a className="report-action" href="#report-chat">
+              追问研报 ↓
+            </a>
             <button
               type="button"
               className="report-action"
@@ -401,11 +503,24 @@ export default function ReportWorkspace({
       {hasOutline && (
         <div className="outline-box">
           <div className="outline-head">
-            <b>大纲编辑器</b>
-            <button onClick={() => handleGenerate()} disabled={busy}>
-              {busy ? "生成中…" : "重新生成研报"}
-            </button>
+            <div className="outline-head-title">
+              <b>大纲编辑器</b>
+              <span>默认收起，需要调整结构时再展开</span>
+            </div>
+            <div className="outline-actions">
+              <button
+                type="button"
+                className="outline-toggle"
+                onClick={() => setOutlineOpen((value) => !value)}
+              >
+                {outlineOpen ? "收起大纲" : "展开大纲"}
+              </button>
+              <button onClick={() => handleGenerate()} disabled={busy}>
+                {busy ? "生成中…" : "重新生成研报"}
+              </button>
+            </div>
           </div>
+          {outlineOpen && (
           <div className="outline-editor">
             {outlineData.map((section, index) => (
               <article className="outline-item" key={`${section.id}-${index}`}>
@@ -449,6 +564,7 @@ export default function ReportWorkspace({
               />
             </details>
           </div>
+          )}
         </div>
       )}
 
@@ -739,6 +855,149 @@ export default function ReportWorkspace({
             </div>
           </aside>
         </div>
+      )}
+
+      {report && (
+        <section
+          className={`report-chat ${chatExpanded ? "expanded" : ""}`}
+          id="report-chat"
+          ref={chatRef}
+          onFocusCapture={() => setChatExpanded(true)}
+          onBlurCapture={(event) => {
+            const next = event.relatedTarget as Node | null;
+            if (next && !event.currentTarget.contains(next)) {
+              setChatExpanded(false);
+            }
+          }}
+          onClick={() => {
+            if (!chatExpanded) {
+              setChatExpanded(true);
+              window.requestAnimationFrame(() => chatInputRef.current?.focus());
+            }
+          }}
+        >
+          <div className="report-chat-head">
+            <div className="chat-head-main">
+              {chatExpanded && (
+                <button
+                  type="button"
+                  className="chat-back"
+                  onClick={collapseChat}
+                  aria-label="返回研报"
+                >
+                  ← 返回研报
+                </button>
+              )}
+              <p className="page-kicker">继续追问</p>
+            </div>
+          </div>
+          <div className="chat-thread">
+            {chatMessages.length === 0 ? (
+              <p className="chat-empty">
+                例如：“这个结论依赖哪些证据？”、“视频里有没有反方观点？”、“我该先看哪一段？”
+              </p>
+            ) : (
+              chatMessages.map((item, index) => (
+                <article className={`chat-message ${item.role}`} key={`${item.role}-${index}`}>
+                  <span className="chat-role">
+                    {item.role === "user" ? "你" : "Gether"}
+                  </span>
+                  <div className="chat-bubble">
+                    <p>{item.role === "assistant" ? renderChatAnswer(item) : item.content}</p>
+                  </div>
+                </article>
+              ))
+            )}
+            {chatBusy && (
+              <div className="chat-typing">
+                <span />
+                <span />
+                <span />
+              </div>
+            )}
+          </div>
+          {chatError && <p className="chat-error">{chatError}</p>}
+          <form className="chat-form" onSubmit={handleChat}>
+            <input
+              ref={chatInputRef}
+              value={chatInput}
+              onChange={(event) => setChatInput(event.target.value)}
+              placeholder="继续问这篇研报……"
+              aria-label="追问研报"
+              disabled={chatBusy}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") collapseChat();
+              }}
+            />
+            <button type="submit" disabled={chatBusy || !chatInput.trim()}>
+              {chatBusy ? "回答中…" : "追问"}
+            </button>
+          </form>
+          {chatCitation && (
+            <div
+              className="chat-evidence-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="证据片段"
+              onClick={() => setChatCitation(null)}
+            >
+              <div
+                className="chat-evidence-card"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <div className="chat-evidence-head">
+                  <div>
+                    <p className="page-kicker">证据片段</p>
+                    <b>
+                      {formatClock(chatCitation.start_ms)}–{formatClock(chatCitation.end_ms)}
+                    </b>
+                  </div>
+                  <button
+                    type="button"
+                    className="chat-evidence-close"
+                    onClick={() => setChatCitation(null)}
+                    aria-label="关闭证据片段"
+                  >
+                    ×
+                  </button>
+                </div>
+                {chatCitation.source === "bilibili" && (
+                  <iframe
+                    key={`${chatCitation.evidence_id}-${chatCitation.start_ms}`}
+                    src={`https://player.bilibili.com/player.html?bvid=${chatCitation.source_video_id}&t=${Math.floor(chatCitation.start_ms / 1000)}&autoplay=0`}
+                    title="证据片段"
+                    allowFullScreen
+                  />
+                )}
+                {chatCitation.source === "youtube" && (
+                  <iframe
+                    key={`${chatCitation.evidence_id}-${chatCitation.start_ms}`}
+                    src={`https://www.youtube.com/embed/${chatCitation.source_video_id}?start=${Math.floor(chatCitation.start_ms / 1000)}&autoplay=0`}
+                    title="证据片段"
+                    allowFullScreen
+                  />
+                )}
+                {chatCitation.source === "local" && (
+                  <video
+                    key={chatCitation.evidence_id}
+                    src={chatCitation.url}
+                    controls
+                    autoPlay
+                  />
+                )}
+                <p className="chat-evidence-quote">{chatCitation.quote}</p>
+                <a
+                  className="nav-link"
+                  href={`${chatCitation.url}${chatCitation.url.includes("?") ? "&" : "?"}t=${Math.floor(chatCitation.start_ms / 1000)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  在{chatCitation.source === "bilibili" ? "B站" : "原站"}打开该时间点 ↗
+                </a>
+              </div>
+            </div>
+          )}
+        </section>
       )}
 
       {report && (

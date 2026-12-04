@@ -34,7 +34,7 @@ def build_single_outline(question: str | None = None) -> list[dict[str, Any]]:
             "id": "s1",
             "title": "一句话结论",
             "points": [
-                "只写 1-2 句话直接给结论，不超过 80 字",
+                "只写 1-2 句话直接给结论，不超过 80 字，并引用证据",
                 "标注作者给出的适用条件或前提",
             ],
         },
@@ -74,7 +74,7 @@ def build_single_outline(question: str | None = None) -> list[dict[str, Any]]:
             "id": "s6",
             "title": "行动建议",
             "points": [
-                "给出可执行的下一步",
+                "如果视频没有明确建议，说明这一点，再给出基于原片的核查/观看建议",
                 "说明适合谁看、什么情况下不适用",
             ],
         },

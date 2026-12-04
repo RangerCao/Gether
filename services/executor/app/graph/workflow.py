@@ -12,12 +12,14 @@ from langgraph.types import interrupt
 
 from app.core.config import Settings
 from app.graph.guard import (
+    CITATION_RE,
     apply_conflicts,
     assemble_report,
     build_ledger,
     claims_from_drafts,
     detect_conflicts,
     enforce_citations,
+    strip_duplicate_section_heading,
 )
 from app.graph.prompt_guard import collect_injection_flags
 from app.graph.prompts import (
@@ -141,7 +143,7 @@ class ReportWorkflow:
             contexts = [hit.as_dict() for hit in hits]
             if single and len(contexts) < 3:
                 # 单视频的索引可能还在后台构建，先用时间轴兜住。
-                fallback = await self._timeline_contexts(task_id, limit=4)
+                fallback = await self._timeline_contexts(task_id, limit=4, query=query)
                 contexts = contexts + [item for item in fallback if item not in contexts]
             return contexts
         except IndexNotFound:
@@ -165,7 +167,7 @@ class ReportWorkflow:
                             "index_search_after_wait_failed task=%s: %s", task_id, exc
                         )
                 logger.info("single_index_not_ready task=%s fallback=timeline", task_id)
-                return await self._timeline_contexts(task_id)
+                return await self._timeline_contexts(task_id, limit=4, query=query)
             # 自动索引可能还在后台执行，先补建一次，避免生成空研报。
             # index_task 内部有任务级锁与完成检查，不会重复嵌入。
             logger.warning("index_missing_retry task=%s", task_id)
@@ -180,15 +182,29 @@ class ReportWorkflow:
                 return []
         except Exception as exc:
             logger.warning("retrieve_failed task=%s: %s", task_id, exc)
-            return await self._timeline_contexts(task_id) if single else []
+            return (
+                await self._timeline_contexts(task_id, limit=4, query=query)
+                if single
+                else []
+            )
 
-    async def _timeline_contexts(self, task_id: str, limit: int | None = None) -> list[dict]:
+    async def _timeline_contexts(
+        self, task_id: str, limit: int | None = None, query: str = ""
+    ) -> list[dict]:
         try:
             evidence = await self.task_repository.list_evidence(task_id, limit=100000)
         except Exception as exc:
             logger.warning("timeline_contexts_failed task=%s: %s", task_id, exc)
             return []
         windows = timeline_windows(evidence)
+        if query:
+            terms = [part for part in re.split(r"\s+", query) if len(part) >= 2]
+            windows.sort(
+                key=lambda window: sum(
+                    window.get("text", "").count(term) for term in terms
+                ),
+                reverse=True,
+            )
         if limit is not None:
             windows = windows[:limit]
         return [window_as_context(window) for window in windows]
@@ -238,7 +254,21 @@ class ReportWorkflow:
                     [Message("system", system), Message("user", user)],
                     max_tokens=self.settings.llm_max_tokens,
                 )
-                return text.strip()
+                text = text.strip()
+                prose = "\n".join(
+                    line
+                    for line in text.splitlines()
+                    if not line.lstrip().startswith(("#", "**"))
+                ).strip()
+                if (
+                    single
+                    and attempt == 0
+                    and (len(prose) < 80 or not CITATION_RE.search(text))
+                ):
+                    # 单视频章节只输出标题/目录或没有证据引用时，要求重写正文。
+                    user += "\n\n上一版只有标题或缺少证据引用。请重写完整正文：不要输出目录式小标题，每个论点至少写 1-2 句有证据引用的事实或解释。"
+                    continue
+                return text
             except Exception as exc:
                 last_error = exc
                 if attempt == 0:
@@ -414,6 +444,16 @@ class ReportWorkflow:
                 except Exception as exc:
                     warnings.append(f"cross-encoder 重绑失败，已保留原始引用：{exc}")
         drafts, guard_stats = enforce_citations(raw_drafts, set(evidence_map))
+        title_by_id = {
+            str(section.get("id")): str(section.get("title") or "")
+            for section in state.get("outline", [])
+        }
+        drafts = {
+            section_id: strip_duplicate_section_heading(
+                text, title_by_id.get(section_id, "")
+            )
+            for section_id, text in drafts.items()
+        }
         claims, _ = claims_from_drafts(drafts, evidence_map)
         ledger = build_ledger(claims, evidence_map)
         gaps: list[dict] = []

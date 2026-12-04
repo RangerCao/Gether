@@ -127,3 +127,15 @@ async def test_wait_until_ready_after_build():
     assert await service.wait_until_ready("t1", timeout=0.01) is False
     await service.index_task("t1")
     assert await service.wait_until_ready("t1", timeout=0.01) is True
+
+@pytest.mark.asyncio
+async def test_wait_until_ready_waits_for_background_index_start():
+    service, _, _ = _service()
+
+    async def build_later():
+        await asyncio.sleep(0.05)
+        await service.index_task("t1")
+
+    task = asyncio.create_task(build_later())
+    assert await service.wait_until_ready("t1", timeout=0.5) is True
+    await task

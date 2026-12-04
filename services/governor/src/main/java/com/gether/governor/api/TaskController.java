@@ -157,6 +157,16 @@ public class TaskController {
         return executor.report(taskId);
     }
 
+    @PostMapping("/{taskId}/chat")
+    public JsonNode chat(
+            @PathVariable UUID taskId,
+            @RequestBody JsonNode body,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal UserPrincipal principal
+    ) {
+        service.requireAccess(taskId, principal.userId());
+        return executor.chat(taskId, body);
+    }
+
     @PostMapping("/{taskId}/plan")
     public JsonNode plan(
             @PathVariable UUID taskId,

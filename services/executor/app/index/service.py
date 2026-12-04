@@ -50,17 +50,28 @@ class IndexService:
         return await self.chunk_repository.count_chunks(task_id)
 
     async def wait_until_ready(self, task_id: str, timeout: float = 2.0) -> bool:
-        """等待后台索引完成；超时返回 False，由调用方决定降级策略。"""
-        if await self.count_chunks(task_id):
-            return True
-        event = self._ready.get(task_id)
-        if event is None:
-            return False
-        try:
-            await asyncio.wait_for(event.wait(), timeout=max(timeout, 0))
-        except TimeoutError:
-            return False
-        return True
+        """等待后台索引完成；超时返回 False，由调用方决定降级策略。
+
+        解析完成后自动索引是另一个后台任务，检索可能先到，此时 _ready
+        Event 还没创建。不能立即返回 False，否则单视频研报会永久走时间轴
+        fallback；在超时内轮询 chunk 数，等后台任务真正开始/完成。
+        """
+        deadline = asyncio.get_running_loop().time() + max(timeout, 0)
+        while True:
+            if await self.count_chunks(task_id):
+                self._mark_ready(task_id)
+                return True
+            event = self._ready.get(task_id)
+            if event is not None:
+                remaining = max(deadline - asyncio.get_running_loop().time(), 0)
+                try:
+                    await asyncio.wait_for(event.wait(), timeout=remaining)
+                except TimeoutError:
+                    return False
+                return True
+            if asyncio.get_running_loop().time() >= deadline:
+                return False
+            await asyncio.sleep(0.05)
 
     async def index_task(self, task_id: str, *, force: bool = False) -> dict:
         async with self._lock_for(task_id):

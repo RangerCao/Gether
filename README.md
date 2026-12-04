@@ -94,6 +94,30 @@ curl -X POST http://localhost:8000/internal/single/tasks \
 
 单视频模式与多视频的差别：固定六段式大纲（少一次 planner LLM 调用）、按时间轴窗口铺满全片而非只检索开头、不做跨来源冲突检测，改为输出「证据缺口」与证据支撑率。
 
+## 研报追问
+
+研报生成后，前端报告底部可以继续追问。回答只使用研报正文、claims、ledger 和 citations，不引入视频外知识；没有依据时会明确返回“研报中没有足够证据”。
+
+```bash
+curl -X POST http://localhost:8080/api/tasks/<task_id>/chat   -H "Authorization: Bearer <token>"   -H "Content-Type: application/json"   -d '{"message":"这个结论依赖哪些证据？","history":[]}'
+```
+
+返回：
+
+```json
+{
+  "task_id": "...",
+  "answer": "研报中的结论来自…… [ev:<evidence_id>]",
+  "citations": [
+    {
+      "evidence_id": "...",
+      "start_ms": 1020,
+      "quote": "...",
+      "url": "..."
+    }
+  ]
+}
+```
 
 ## 一键启动（推荐）
 

@@ -218,7 +218,7 @@ class Settings(BaseSettings):
     report_fast_rebind_enabled: bool = False
     # 单视频研报：索引未就绪时最多等待后台索引的秒数，超时用时间轴兜底，
     # 避免在写作线程里同步重建索引造成重复嵌入。
-    report_index_wait_seconds: float = 2.0
+    report_index_wait_seconds: float = 15.0
 
     # ---------- 视频发现（P2.6） ----------
     discovery_enabled: bool = True

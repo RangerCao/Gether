@@ -369,6 +369,13 @@ export type SingleTaskResult = {
   video: VideoMeta;
 };
 
+export type ChatHistoryItem = { role: "user" | "assistant"; content: string };
+export type ChatResult = {
+  task_id: string;
+  answer: string;
+  citations: Citation[];
+};
+
 export type StreamEvent = { id?: string; event: string; data: Record<string, unknown> };
 
 export const reportApi = {
@@ -379,6 +386,15 @@ export const reportApi = {
     ),
   report: (taskId: string) =>
     request<ReportData>(`/api/tasks/${taskId}/report`),
+  chat: (
+    taskId: string,
+    message: string,
+    history: ChatHistoryItem[] = [],
+  ) =>
+    request<ChatResult>(`/api/tasks/${taskId}/chat`, {
+      method: "POST",
+      body: JSON.stringify({ message, history }),
+    }),
   streamTaskEvents: async (
     taskId: string,
     onEvent: (event: StreamEvent) => void,
