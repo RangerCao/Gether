@@ -7,6 +7,7 @@ import {
   type ReportData,
   type StreamEvent,
 } from "./api";
+import { formatClock, splitEvidenceMarkers, stripEvidenceMarkers } from "./reportUtils";
 
 type ReportErrorInfo = {
   code?: string;
@@ -22,24 +23,6 @@ type Props = {
   autoStart?: boolean;
   embedded?: boolean;
 };
-
-function stripEvidenceMarkers(text: string): string {
-  return text
-    .replace(/\[ev:[^\]]+\]/g, "")
-    .replace(/[#*`]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function clock(ms: number): string {
-  const total = Math.max(Math.floor(ms / 1000), 0);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  return hours
-    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
-    : `${minutes}:${String(seconds).padStart(2, "0")}`;
-}
 
 export default function ReportWorkspace({
   initialTaskId,
@@ -461,7 +444,7 @@ export default function ReportWorkspace({
             <div className="video-meta">
               {singleVideo.uploader && <span>UP主 {singleVideo.uploader}</span>}
               {singleVideo.duration_ms ? (
-                <span>{clock(singleVideo.duration_ms)}</span>
+                <span>{formatClock(singleVideo.duration_ms)}</span>
               ) : null}
               {singleVideo.views != null && (
                 <span>{formatViews(singleVideo.views)} 播放</span>
@@ -502,7 +485,7 @@ export default function ReportWorkspace({
                         title="跳到原片该时间点"
                         onClick={() => playWindow(item)}
                       >
-                        {clock(item.start_ms)}
+                        {formatClock(item.start_ms)}
                       </button>
                       <p>
                         {item.text.length > 160
@@ -518,10 +501,11 @@ export default function ReportWorkspace({
               <article className="report-section" key={section.order_no}>
                 <h3>{section.title}</h3>
                 <pre>
-                  {section.content_md.split(/(\[ev:[0-9a-fA-F-]{8,}\])/g).map((part, index) => {
-                    const match = part.match(/^\[ev:([0-9a-fA-F-]{8,})\]$/);
-                    if (!match) return <span key={index}>{part}</span>;
-                    const evidenceId = match[1];
+                  {splitEvidenceMarkers(section.content_md).map((part, index) => {
+                    if (part.type === "text") {
+                      return <span key={index}>{part.value}</span>;
+                    }
+                    const evidenceId = part.evidenceId;
                     return (
                       <button
                         type="button"

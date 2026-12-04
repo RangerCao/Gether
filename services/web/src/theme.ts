@@ -1,16 +1,5 @@
 /** 主色切换：钴蓝 / 珊瑚 / 薄荷 / 柠檬，选择写入 localStorage。 */
-
-const THEMES = [
-  { id: "cobalt", label: "钴蓝" },
-  { id: "coral", label: "珊瑚" },
-  { id: "mint", label: "薄荷" },
-  { id: "lime", label: "柠檬" },
-] as const;
-
-type ThemeId = (typeof THEMES)[number]["id"];
-
-const STORAGE_KEY = "gether_theme";
-const FALLBACK: ThemeId = "cobalt";
+import { applyTheme, currentTheme, resolveTheme, STORAGE_KEY, THEMES, type ThemeId } from "./themeCore";
 
 function readStored(): string | null {
   try {
@@ -20,26 +9,7 @@ function readStored(): string | null {
   }
 }
 
-function resolveInitial(): ThemeId {
-  const stored = readStored();
-  const match = THEMES.find((theme) => theme.id === stored);
-  return match?.id ?? FALLBACK;
-}
-
-let current: ThemeId = resolveInitial();
-
-function apply(id: ThemeId): void {
-  current = id;
-  document.documentElement.dataset.theme = id;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, id);
-  } catch {
-    // 隐私模式下写不进去也不影响本次切换
-  }
-  document.querySelectorAll<HTMLButtonElement>(".theme-swatch").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.theme === id));
-  });
-}
+let current: ThemeId = resolveTheme(readStored());
 
 function mount(): void {
   if (document.querySelector(".theme-switcher")) return;
@@ -62,7 +32,10 @@ function mount(): void {
     button.title = theme.label;
     button.setAttribute("aria-label", `切换为${theme.label}配色`);
     button.setAttribute("aria-pressed", String(theme.id === current));
-    button.addEventListener("click", () => apply(theme.id));
+    button.addEventListener("click", () => {
+      current = theme.id;
+      applyTheme(theme.id);
+    });
     wrap.append(button);
   }
 
@@ -76,7 +49,7 @@ function mount(): void {
   }
 }
 
-apply(current);
+applyTheme(current);
 
 let attempts = 0;
 function mountWhenReady(): void {
@@ -91,3 +64,5 @@ function mountWhenReady(): void {
 }
 
 window.setTimeout(mountWhenReady, 0);
+
+export { currentTheme };

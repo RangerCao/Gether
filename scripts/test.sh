@@ -97,6 +97,7 @@ tier_web() {
     return
   fi
   run_step "web-build" bash -c "cd \"$WEB\" && npm run build"
+  run_step "web-test" bash -c "cd \"$WEB\" && npm test"
 }
 
 env_get() {
