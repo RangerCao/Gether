@@ -92,6 +92,24 @@ ensure_env() {
   else
     ok ".env 已存在"
   fi
+  set -a
+  # shellcheck disable=SC1091
+  source "$ROOT/.env"
+  set +a
+}
+
+sync_web_env() {
+  local env_file="$ROOT/services/web/.env.local"
+  local expected="VITE_API_BASE_URL=http://localhost:${GOVERNOR_PORT}"
+  if [[ -f "$env_file" ]] && grep -q '^VITE_API_BASE_URL=' "$env_file"; then
+    if ! grep -qx "$expected" "$env_file"; then
+      sed -i "s|^VITE_API_BASE_URL=.*|$expected|" "$env_file"
+      ok "前端 API 指向 localhost:${GOVERNOR_PORT}"
+    fi
+  else
+    printf '%s\n' "$expected" >> "$env_file"
+    ok "前端 API 指向 localhost:${GOVERNOR_PORT}"
+  fi
 }
 
 ensure_infra() {
@@ -201,6 +219,7 @@ case "$cmd" in
     ensure_docker
     ensure_infra
     ensure_deps
+    sync_web_env
     start_apps
     print_summary
     ;;
