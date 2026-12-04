@@ -117,6 +117,10 @@ start_executor() {
     nohup env POSTGRES_PORT="$POSTGRES_PORT" \
       GOVERNOR_BASE_URL="http://localhost:${GOVERNOR_PORT}" \
       HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}" \
+      HF_HOME="${HF_HOME:-D:/DevCache/huggingface}" \
+      HF_HUB_OFFLINE=1 \
+      NO_PROXY="bilibili.com,.bilibili.com,.bilivideo.com,.bilivideo.cn,.hdslb.com,.biliapi.net,b23.tv,localhost,127.0.0.1${NO_PROXY:+,$NO_PROXY}" \
+      no_proxy="bilibili.com,.bilibili.com,.bilivideo.com,.bilivideo.cn,.hdslb.com,.biliapi.net,b23.tv,localhost,127.0.0.1${NO_PROXY:+,$NO_PROXY}" \
       bash scripts/dev.sh executor \
       > "$LOG_DIR/executor.log" 2>&1 &
     echo $! > "$RUN_DIR/executor.pid"
