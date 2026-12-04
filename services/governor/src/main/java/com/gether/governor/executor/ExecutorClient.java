@@ -105,6 +105,13 @@ public class ExecutorClient {
                 .body(JsonNode.class);
     }
 
+    public JsonNode cancel(UUID taskId) {
+        return client.post()
+                .uri("/internal/tasks/{id}/cancel", taskId)
+                .retrieve()
+                .body(JsonNode.class);
+    }
+
     public JsonNode report(UUID taskId) {
         return client.get()
                 .uri("/internal/tasks/{id}/report", taskId)

@@ -102,6 +102,16 @@ public class TaskController {
         service.delete(taskId, principal.userId());
     }
 
+    @PostMapping("/{taskId}/cancel")
+    public TaskView cancel(
+            @PathVariable UUID taskId,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal UserPrincipal principal
+    ) {
+        service.requireAccess(taskId, principal.userId());
+        executor.cancel(taskId);
+        return service.get(taskId);
+    }
+
     @GetMapping("/{taskId}")
     public TaskView get(
             @PathVariable UUID taskId,

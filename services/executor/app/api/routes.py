@@ -309,6 +309,16 @@ async def get_report(task_id: str, request: Request) -> dict:
         raise HTTPException(status_code=404, detail={"code": "REPORT_NOT_FOUND", "message": str(exc)}) from exc
 
 
+@router.post("/internal/tasks/{task_id}/cancel")
+async def cancel_task(task_id: str, request: Request) -> dict:
+    service = request.app.state.parse_service
+    cancelled = await service.request_cancel(task_id)
+    return {
+        "task_id": task_id,
+        "status": "CANCELLED" if cancelled else "UNCHANGED",
+    }
+
+
 @router.get("/internal/tasks/{task_id}")
 async def get_task(task_id: str, request: Request) -> dict:
     service = request.app.state.parse_service
