@@ -18,7 +18,8 @@ services:
       retries: 20
 
   minio:
-    image: minio/minio:latest
+    # 固定版本便于复现；离线环境由 scripts/minio.sh 回退到 bitnami 镜像。
+    image: ${MINIO_IMAGE:-minio/minio:RELEASE.2024-12-18T13-15-44Z}
     container_name: gether-minio
     command: server /data --console-address ":9001"
     environment:
@@ -30,7 +31,8 @@ services:
     volumes:
       - miniodata:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      # 官方镜像可能不带 curl，bitnami 镜像带 curl；两者任一可用即视为健康。
+      test: ["CMD-SHELL", "curl -fsS --noproxy '*' http://localhost:9000/minio/health/live >/dev/null 2>&1 || mc ready local >/dev/null 2>&1"]
       interval: 5s
       timeout: 3s
       retries: 20

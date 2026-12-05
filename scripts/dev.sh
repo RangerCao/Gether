@@ -61,7 +61,10 @@ case "$cmd" in
 
   up)
     ensure_env
-    "${COMPOSE[@]}" up -d postgres minio redis
+    "${COMPOSE[@]}" up -d postgres redis
+    if ! bash "$ROOT/scripts/minio.sh" up; then
+      echo "警告：MinIO 未启动，OCR 关键帧上传不可用，其余功能正常" >&2
+    fi
     echo "Postgres :5432 | MinIO :9000 (console :9001) | Redis :6379"
     ;;
 

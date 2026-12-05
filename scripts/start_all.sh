@@ -144,7 +144,7 @@ sync_web_env() {
 }
 
 ensure_infra() {
-  step "启动 Postgres"
+  step "启动 Postgres / MinIO"
   # Gether 运行时不依赖 Redis；MinIO 只用于 OCR 截图上传，失败不阻塞主链路。
   local -a compose
   if docker compose version >/dev/null 2>&1; then
@@ -154,9 +154,8 @@ ensure_infra() {
   fi
   "${compose[@]}" up -d postgres >/dev/null \
     || fail "Postgres 启动失败，请查看 docker ps / .run/logs"
-  if ! "${compose[@]}" up -d minio >/dev/null 2>&1; then
-    warn "MinIO 未启动（镜像拉取失败），OCR 截图上传不可用，其余功能正常"
-  fi
+  # 官方镜像源不可用时自动回退到本地 bitnami 镜像，详见 scripts/minio.sh。
+  bash "$ROOT/scripts/minio.sh" up || true
   local i
   for i in $(seq 1 60); do
     if docker exec gether-postgres pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
@@ -291,6 +290,7 @@ case "$cmd" in
     step "停止应用与基础设施"
     bash "$ROOT/scripts/start_demo.sh" stop || true
     bash "$ROOT/scripts/dev.sh" down || true
+    bash "$ROOT/scripts/minio.sh" down || true
     ok "已停止"
     ;;
   -h|--help|help)
