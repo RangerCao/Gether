@@ -35,6 +35,7 @@ from app.ingest.sources.registry import SourceRegistry
 from app.llm.base import LLMClient
 from app.llm.factory import build_fallback_client, build_llm_client
 from app.repository import TaskRepository
+from app.services.append_service import AppendService
 from app.services.chat_service import ReportChatService
 from app.services.parse_service import ParseService
 from app.single.service import SingleVideoService
@@ -127,6 +128,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         pipeline=app.state.ingest,
         sources=app.state.sources,
         callback=app.state.callback,
+    )
+    app.state.append_service = AppendService(
+        repository=app.state.repository,
+        sources=app.state.sources,
     )
     app.state.single_service = SingleVideoService(
         sources=app.state.sources,

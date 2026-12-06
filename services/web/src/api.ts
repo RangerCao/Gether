@@ -271,6 +271,11 @@ export const api = {
       `/api/tasks/${taskId}/parse`,
       { method: "POST" },
     ),
+  appendVideos: (taskId: string, videos: string[]) =>
+    request<AppendVideosResult>(`/api/tasks/${taskId}/append`, {
+      method: "POST",
+      body: JSON.stringify({ videos }),
+    }),
   streamTaskEvents: (
     taskId: string,
     onEvent: (event: StreamEvent) => void,
@@ -370,6 +375,20 @@ export type SingleTaskResult = {
 };
 
 export type ChatHistoryItem = { role: "user" | "assistant"; content: string };
+export type AppendVideosResult = {
+  task_id: string;
+  changed: boolean;
+  status: string;
+  added: number;
+  already_present: number;
+  reused: number;
+  to_parse: number;
+  duplicate_in_batch: number;
+  reused_evidence: number;
+  parse_fallback?: number;
+  accepted?: boolean;
+};
+
 export type ChatResult = {
   task_id: string;
   answer: string;

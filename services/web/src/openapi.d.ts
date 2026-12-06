@@ -191,6 +191,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/tasks/{task_id}/append": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Append Task
+         * @description 增量追加视频：复用其它任务已有素材，只解析真正的新视频。
+         *
+         *     任务回到 PENDING 后由后台解析 + force 重建索引，最终停在 PLANNING，
+         *     由用户确认大纲后重新生成研报（保留 HITL，不自动覆盖结论）。
+         */
+        post: operations["append_task_internal_tasks__task_id__append_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/tasks/{task_id}/chat": {
         parameters: {
             query?: never;
@@ -382,6 +405,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AppendVideosRequest */
+        AppendVideosRequest: {
+            /** Videos */
+            videos: string[];
+        };
         /** ChatRequest */
         ChatRequest: {
             /** Message */
@@ -839,6 +867,43 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    append_task_internal_tasks__task_id__append_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppendVideosRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {

@@ -1,7 +1,9 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
+  api,
   formatViews,
   reportApi,
+  type AppendVideosResult,
   type Citation,
   type ChatHistoryItem,
   type OutlineSection,
@@ -30,6 +32,7 @@ type Props = {
   ready?: boolean;
   autoStart?: boolean;
   embedded?: boolean;
+  onTaskRefresh?: () => void;
 };
 
 export default function ReportWorkspace({
@@ -37,6 +40,7 @@ export default function ReportWorkspace({
   ready = false,
   autoStart = false,
   embedded = false,
+  onTaskRefresh,
 }: Props) {
   const [taskId, setTaskId] = useState(initialTaskId ?? "");
   const [outlineText, setOutlineText] = useState("");
@@ -62,6 +66,11 @@ export default function ReportWorkspace({
   const [errorInfo, setErrorInfo] = useState<ReportErrorInfo | null>(null);
   const [feedbackVote, setFeedbackVote] = useState<FeedbackVote | null>(null);
   const [shareHint, setShareHint] = useState("");
+  const [appendOpen, setAppendOpen] = useState(false);
+  const [appendInput, setAppendInput] = useState("");
+  const [appendBusy, setAppendBusy] = useState(false);
+  const [appendError, setAppendError] = useState<string | null>(null);
+  const [appendResult, setAppendResult] = useState<AppendVideosResult | null>(null);
   const plannedTask = useRef<string | null>(null);
 
   useEffect(() => {
@@ -369,6 +378,30 @@ export default function ReportWorkspace({
     return parts;
   }
 
+  async function handleAppend(event: FormEvent) {
+    event.preventDefault();
+    const videos = appendInput
+      .split(/[\s,，、;；]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (!videos.length || !taskId || appendBusy) return;
+    setAppendBusy(true);
+    setAppendError(null);
+    setAppendResult(null);
+    try {
+      const result = await api.appendVideos(taskId, videos);
+      setAppendResult(result);
+      if (result.changed) {
+        setAppendInput("");
+        onTaskRefresh?.();
+      }
+    } catch (err) {
+      setAppendError((err as Error).message || "追加失败，请稍后重试");
+    } finally {
+      setAppendBusy(false);
+    }
+  }
+
   return (
     <section
       className={`report-workspace ${embedded ? "embedded" : ""} ${report ? "has-chat" : ""}`}
@@ -475,6 +508,16 @@ export default function ReportWorkspace({
             >
               复制分享链接
             </button>
+            <button
+              type="button"
+              className="report-action"
+              onClick={() => {
+                setAppendOpen((value) => !value);
+                setAppendError(null);
+              }}
+            >
+              {appendOpen ? "收起追加" : "追加视频 +"}
+            </button>
             {shareHint && <span className="report-action-hint">{shareHint}</span>}
           </div>
         </section>
@@ -498,6 +541,42 @@ export default function ReportWorkspace({
             </div>
           </div>
         )
+      )}
+
+      {appendOpen && (
+        <section className="outline-box append-box">
+          <div className="panel-head">
+            <b>增量追加视频</b>
+            <span>复用已解析素材，只解析新视频</span>
+          </div>
+          <p className="append-hint">
+            粘贴 B站链接或 BV 号，多个用空格 / 逗号分隔（最多 8 个）。追加后任务回到解析与索引阶段，
+            状态变为「待生成」后请重新生成研报；旧研报不会被自动覆盖。
+          </p>
+          <form className="chat-form" onSubmit={handleAppend}>
+            <input
+              value={appendInput}
+              onChange={(event) => setAppendInput(event.target.value)}
+              placeholder="BV1xx411c7mD 或 https://www.bilibili.com/video/BV..."
+              aria-label="追加视频链接"
+              disabled={appendBusy}
+            />
+            <button
+              type="submit"
+              disabled={appendBusy || !appendInput.trim() || !taskId}
+            >
+              {appendBusy ? "追加中…" : "追加"}
+            </button>
+          </form>
+          {appendError && <p className="chat-error">{appendError}</p>}
+          {appendResult && (
+            <p className="report-action-hint">
+              {appendResult.changed
+                ? `已追加 ${appendResult.added} 个视频：复用 ${appendResult.reused} 个（${appendResult.reused_evidence} 条证据）/ 新解析 ${appendResult.to_parse} 个；正在重建索引，完成后请重新生成研报。`
+                : `这些视频已在任务中（跳过 ${appendResult.already_present} 个 / 批内重复 ${appendResult.duplicate_in_batch} 个），无需追加。`}
+            </p>
+          )}
+        </section>
       )}
 
       {hasOutline && (
