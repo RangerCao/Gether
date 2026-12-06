@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from psycopg.types.json import Jsonb
@@ -115,6 +116,33 @@ class TaskRepository:
                 ),
             )
             return await cursor.fetchone() is not None
+
+    async def cancel_task(self, task_id: str) -> bool:
+        """把活跃任务标记为 CANCELLED；已完成/已取消返回 False。"""
+        async with self.db.connection() as conn:
+            cursor = await conn.execute(
+                "UPDATE tasks SET status = 'CANCELLED', progress = 100, "
+                "error_code = 'USER_CANCELLED', error_message = '用户已取消任务', "
+                "version = version + 1, updated_at = now() "
+                "WHERE id = %s AND status IN ('PENDING','PARSING','PLANNING','GENERATING') "
+                "RETURNING id",
+                (task_id,),
+            )
+            return await cursor.fetchone() is not None
+
+    async def record_dead_letter(
+        self,
+        task_id: str,
+        code: str,
+        message: str,
+        payload: dict | None = None,
+    ) -> None:
+        async with self.db.connection() as conn:
+            await conn.execute(
+                "INSERT INTO task_dead_letters (task_id, code, message, payload) "
+                "VALUES (%s, %s, %s, %s::jsonb)",
+                (task_id, code, message, json.dumps(payload or {}, ensure_ascii=False)),
+            )
 
     async def update_progress(self, task_id: str, progress: int) -> None:
         clamped = max(0, min(progress, 100))

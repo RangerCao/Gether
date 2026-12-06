@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from app.core.config import Settings
 from app.index.bm25 import BM25Index, rrf_fuse
 from app.index.chunking import Chunk, chunk_evidence
@@ -29,26 +31,83 @@ class IndexService:
         self.chunk_repository = chunk_repository
         self.embedder = embedder
         self._cache: dict[str, tuple[int, list[Chunk], BM25Index]] = {}
+        # 同一任务的索引构建串行化：解析后台与研报检索可能同时触发，
+        # 没有锁会重复嵌入一遍。
+        self._locks: dict[str, asyncio.Lock] = {}
+        self._ready: dict[str, asyncio.Event] = {}
 
-    async def index_task(self, task_id: str) -> dict:
-        evidence = await self.task_repository.list_evidence(task_id, limit=100000)
-        chunks = chunk_evidence(
-            evidence,
-            target_chars=self.settings.chunk_target_chars,
-            max_chars=self.settings.chunk_max_chars,
-            overlap_chars=self.settings.chunk_overlap_chars,
-        )
-        embeddings = await self.embedder.embed_documents([chunk.text for chunk in chunks])
-        inserted = await self.chunk_repository.replace_chunks(task_id, chunks, embeddings)
-        self._cache.pop(task_id, None)
-        return {
-            "task_id": task_id,
-            "evidence_count": len(evidence),
-            "chunk_count": len(chunks),
-            "inserted": inserted,
-            "embedding_model": self.settings.embedding_model,
-            "embedding_dim": self.settings.embedding_dim,
-        }
+    def _lock_for(self, task_id: str) -> asyncio.Lock:
+        lock = self._locks.get(task_id)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._locks[task_id] = lock
+        return lock
+
+    def _mark_ready(self, task_id: str) -> None:
+        self._ready.setdefault(task_id, asyncio.Event()).set()
+
+    async def count_chunks(self, task_id: str) -> int:
+        return await self.chunk_repository.count_chunks(task_id)
+
+    async def wait_until_ready(self, task_id: str, timeout: float = 2.0) -> bool:
+        """等待后台索引完成；超时返回 False，由调用方决定降级策略。
+
+        解析完成后自动索引是另一个后台任务，检索可能先到，此时 _ready
+        Event 还没创建。不能立即返回 False，否则单视频研报会永久走时间轴
+        fallback；在超时内轮询 chunk 数，等后台任务真正开始/完成。
+        """
+        deadline = asyncio.get_running_loop().time() + max(timeout, 0)
+        while True:
+            if await self.count_chunks(task_id):
+                self._mark_ready(task_id)
+                return True
+            event = self._ready.get(task_id)
+            if event is not None:
+                remaining = max(deadline - asyncio.get_running_loop().time(), 0)
+                try:
+                    await asyncio.wait_for(event.wait(), timeout=remaining)
+                except TimeoutError:
+                    return False
+                return True
+            if asyncio.get_running_loop().time() >= deadline:
+                return False
+            await asyncio.sleep(0.05)
+
+    async def index_task(self, task_id: str, *, force: bool = False) -> dict:
+        async with self._lock_for(task_id):
+            if not force:
+                existing = await self.chunk_repository.count_chunks(task_id)
+                if existing:
+                    self._mark_ready(task_id)
+                    return {
+                        "task_id": task_id,
+                        "evidence_count": await self.task_repository.count_evidence(task_id),
+                        "chunk_count": existing,
+                        "inserted": 0,
+                        "skipped": True,
+                        "embedding_model": self.settings.embedding_model,
+                        "embedding_dim": self.settings.embedding_dim,
+                    }
+
+            evidence = await self.task_repository.list_evidence(task_id, limit=100000)
+            chunks = chunk_evidence(
+                evidence,
+                target_chars=self.settings.chunk_target_chars,
+                max_chars=self.settings.chunk_max_chars,
+                overlap_chars=self.settings.chunk_overlap_chars,
+            )
+            embeddings = await self.embedder.embed_documents([chunk.text for chunk in chunks])
+            inserted = await self.chunk_repository.replace_chunks(task_id, chunks, embeddings)
+            self._cache.pop(task_id, None)
+            self._mark_ready(task_id)
+            return {
+                "task_id": task_id,
+                "evidence_count": len(evidence),
+                "chunk_count": len(chunks),
+                "inserted": inserted,
+                "embedding_model": self.settings.embedding_model,
+                "embedding_dim": self.settings.embedding_dim,
+            }
 
     async def search(
         self,

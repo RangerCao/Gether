@@ -9,14 +9,25 @@ from collections.abc import AsyncIterator
 import httpx
 
 from app.core.config import ProviderConfig
+from app.core.metrics import record_llm_request, record_llm_usage
 from app.llm.base import LLMError, LLMRole, Message
 
 
 class OpenAICompatibleClient:
-    def __init__(self, config: ProviderConfig, *, timeout: float = 120.0, max_retries: int = 3) -> None:
+    def __init__(
+        self,
+        config: ProviderConfig,
+        *,
+        timeout: float = 120.0,
+        max_retries: int = 3,
+        input_cost_per_1k: float = 0.0,
+        output_cost_per_1k: float = 0.0,
+    ) -> None:
         self.config = config
         self.provider = config.name
         self.max_retries = max_retries
+        self.input_cost_per_1k = input_cost_per_1k
+        self.output_cost_per_1k = output_cost_per_1k
         self._client = httpx.AsyncClient(
             base_url=config.base_url.rstrip("/"),
             headers={"Authorization": f"Bearer {config.api_key}"} if config.api_key else {},
@@ -63,12 +74,24 @@ class OpenAICompatibleClient:
                     raise LLMError("LLM_AUTH_FAILED", "API Key 无效或已过期", False)
                 response.raise_for_status()
                 data = response.json()
+                record_llm_request(self.provider, role.value, "ok")
+                usage = data.get("usage") or {}
+                record_llm_usage(
+                    self.provider,
+                    role.value,
+                    prompt_tokens=int(usage.get("prompt_tokens") or 0),
+                    completion_tokens=int(usage.get("completion_tokens") or 0),
+                    input_cost_per_1k=self.input_cost_per_1k,
+                    output_cost_per_1k=self.output_cost_per_1k,
+                )
                 return data["choices"][0]["message"]["content"] or ""
             except LLMError as exc:
+                record_llm_request(self.provider, role.value, "error")
                 if not exc.retryable:
                     raise
                 last_error = exc
             except (httpx.TimeoutException, httpx.NetworkError) as exc:
+                record_llm_request(self.provider, role.value, "error")
                 last_error = exc
             except (KeyError, IndexError, json.JSONDecodeError) as exc:
                 raise LLMError("LLM_OUTPUT_INVALID", f"响应格式异常：{exc}", False) from exc

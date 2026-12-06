@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 # Gether 本地开发脚本（Windows Git Bash / Linux / macOS 通用）
+# 兼容被 sh / dash 调用：重新用 bash 执行，避免 pipefail 报错。
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec bash "$0" "$@"
+fi
 set -euo pipefail
 
 # 将模型/包缓存固定到 D 盘，避免 C 盘被占满（Windows Git Bash）
@@ -57,7 +61,10 @@ case "$cmd" in
 
   up)
     ensure_env
-    "${COMPOSE[@]}" up -d postgres minio redis
+    "${COMPOSE[@]}" up -d postgres redis
+    if ! bash "$ROOT/scripts/minio.sh" up; then
+      echo "警告：MinIO 未启动，OCR 关键帧上传不可用，其余功能正常" >&2
+    fi
     echo "Postgres :5432 | MinIO :9000 (console :9001) | Redis :6379"
     ;;
 
@@ -80,6 +87,10 @@ case "$cmd" in
     "$PY" -m pip install --upgrade pip
     "$PY" -m pip install -e ".[dev]" \
       -i "${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}" --timeout 60
+    if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+      git -C "$ROOT" config core.hooksPath .githooks
+      echo "已启用 pre-push 测试门禁（core.hooksPath=.githooks）"
+    fi
     echo "Python 依赖安装完成"
     ;;
 
@@ -163,6 +174,10 @@ case "$cmd" in
     "${COMPOSE[@]}" --profile app build
     ;;
 
+  check)
+    exec bash "$ROOT/scripts/test.sh" changed
+    ;;
+
   help|*)
     cat <<'EOF'
 Gether 开发命令
@@ -172,6 +187,7 @@ Gether 开发命令
   install       创建 venv 并安装执行层依赖
   executor      启动 FastAPI（:8000）
   test          运行测试
+  check         按改动范围跑测试（与 pre-push 门禁一致）
   smoke         使用 mock LLM 的离线冒烟测试
   lint          ruff 检查
   check-llm     检查当前 LLM 供应商连通性

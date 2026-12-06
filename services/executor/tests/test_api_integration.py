@@ -17,7 +17,7 @@ pytestmark = [
 
 
 class FakePipeline:
-    async def parse_video(self, *, task_id, video_id, ref, progress=None):
+    async def parse_video(self, *, task_id, video_id, ref, progress=None, mode="quality"):
         if progress:
             await progress("subtitle", 1, 1, "ok")
         packet = EvidencePacket(

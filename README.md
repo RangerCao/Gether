@@ -27,11 +27,13 @@ PostgreSQL(pgvector) + MinIO + Redis(可选)
 - [竞品分析](docs/竞品分析.md)
 - [核心协议](docs/protocol.md)
 - [开发日志](docs/开发日志.md)
+- [测试流程](docs/测试流程.md)
 - [P3.5 验收报告](docs/P3.5验收报告.md)
 - [混合检索调优记录](docs/混合检索调优记录.md)
 - [视频发现与筛选设计](docs/视频发现与筛选设计.md)
 - [Discovery、证据检索与排序设计](docs/Discovery与检索排序设计.md)
 - [项目初衷与评测原则](docs/项目初衷与评测原则.md)
+- [简历项目定位与演示脚本](docs/简历项目定位与演示脚本.md)
 - [任务状态与错误链路设计](docs/任务状态与错误链路设计.md)
 - [前端信息架构与设计规范](docs/前端信息架构与设计规范.md)
 
@@ -71,35 +73,86 @@ python eval/scripts/cross_encoder_rerank.py
 | P4 Java 治理层 | ✅ 状态机/虚拟线程/SSE/HMAC/前端代理/熔断/500 SSE soak/崩溃隔离/JWT |
 | P5 前端 | ✅ 自动链路；快速/高质量模式；阶段耗时；SSE 失败同步回退 |
 | P6 评测与包装 | ⬜ |
+| 单视频研报 | ✅ B站 BV/链接 → 六段式研报 + 内容时间轴 + 证据缺口 |
 
-## 一键演示
+## 单视频研报
 
-Windows 直接双击：
+给一个 BV 号或 B 站链接，解析原片并生成一份可回查的研报：视频信息卡 → 一句话结论 → 内容脉络（时间轴）→ 核心观点与依据 → 关键数据 → 论证质量与局限 → 行动建议。可选附一个问题，会额外生成「针对你的问题」章节。
 
-```text
-start_demo.bat
+```bash
+# 治理层（需 JWT）
+curl -X POST http://localhost:8080/api/tasks/single \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{"input":"BV1GJ411x7h7","question":"这条视频的结论可信吗？","mode":"fast"}'
+
+# 执行层直连
+curl -X POST http://localhost:8000/internal/single/tasks \
+  -H "Content-Type: application/json" \
+  -d '{"input":"https://www.bilibili.com/video/BV1GJ411x7h7"}'
 ```
 
-或使用 Git Bash：
+单视频模式与多视频的差别：固定六段式大纲（少一次 planner LLM 调用）、按时间轴窗口铺满全片而非只检索开头、不做跨来源冲突检测，改为输出「证据缺口」与证据支撑率。
+
+## 研报追问
+
+研报生成后，前端报告底部可以继续追问。回答只使用研报正文、claims、ledger 和 citations，不引入视频外知识；没有依据时会明确返回“研报中没有足够证据”。
+
+```bash
+curl -X POST http://localhost:8080/api/tasks/<task_id>/chat   -H "Authorization: Bearer <token>"   -H "Content-Type: application/json"   -d '{"message":"这个结论依赖哪些证据？","history":[]}'
+```
+
+返回：
+
+```json
+{
+  "task_id": "...",
+  "answer": "研报中的结论来自…… [ev:<evidence_id>]",
+  "citations": [
+    {
+      "evidence_id": "...",
+      "start_ms": 1020,
+      "quote": "...",
+      "url": "..."
+    }
+  ]
+}
+```
+
+## 一键启动（推荐）
+
+Windows 直接双击项目根目录的：
+
+```text
+start.bat
+```
+
+Git Bash / macOS / Linux：
+
+```bash
+bash scripts/start_all.sh          # 启动
+bash scripts/start_all.sh check    # 只检查环境，不启动
+bash scripts/start_all.sh status   # 查看容器与健康状态
+bash scripts/start_all.sh stop     # 停止应用与基础设施
+```
+
+脚本会自动完成：
+
+1. 拉起 Docker Desktop（未运行时）并等待引擎就绪
+2. 启动 PostgreSQL 与 MinIO（镜像拉取失败时自动回退到本地 bitnami 镜像，OCR 上传仍可用），必要时补数据库迁移
+3. 检查 Python venv、前端 `node_modules`、治理层 jar，缺失时自动安装/构建
+4. 启动 Java Governor / Python Executor / 前端
+5. 健康检查通过后打开 `http://localhost:5173`
+
+首次启动 Docker 可能需要 1–3 分钟。运行日志在 `.run/logs/`。
+
+更细粒度的启动（需先 `bash scripts/dev.sh up`）：
 
 ```bash
 bash scripts/start_demo.sh start
 bash scripts/start_demo.sh status
 bash scripts/start_demo.sh stop
 bash scripts/start_demo.sh logs
-```
-
-脚本会自动：
-
-- 启动 Docker Desktop（如果未运行）
-- 启动 PostgreSQL / Java Governor / Python Executor / 前端
-- 等待健康检查
-- 打开 `http://localhost:5173`
-
-首次启动 Docker 可能需要 1–3 分钟。运行日志在：
-
-```text
-.run/logs/
 ```
 
 ## 快速开始

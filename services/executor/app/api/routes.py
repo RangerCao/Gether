@@ -5,19 +5,28 @@ from __future__ import annotations
 import logging
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 
 from app import __version__
+from app.core.metrics import SSE_CONNECTIONS
 from app.discovery.service import DiscoveryError
 from app.graph.service import ReportError
 from app.index.service import IndexNotFound
 from app.ingest.sources.base import SourceError
+from app.services.chat_service import ChatError
 from app.services.parse_service import TaskNotFound
+from app.single.service import SingleVideoError
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+@router.get("/metrics", include_in_schema=False)
+async def metrics_endpoint() -> Response:
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 class NormalizeRequest(BaseModel):
@@ -30,6 +39,13 @@ class CreateTaskRequest(BaseModel):
     question: str | None = None
 
 
+class SingleTaskRequest(BaseModel):
+    input: str = Field(min_length=1)
+    question: str | None = None
+    mode: Literal["fast", "quality"] = "fast"
+    user_id: str | None = None
+
+
 class DiscoveryRequest(BaseModel):
     question: str = Field(min_length=2)
     max_videos: int | None = Field(default=None, ge=1, le=8)
@@ -40,11 +56,22 @@ class DiscoveryRequest(BaseModel):
 
 class DiscoveryConfirmRequest(BaseModel):
     selected_ids: list[str] | None = None
+    user_id: str | None = None
 
 
 class ResumeReportRequest(BaseModel):
     outline: list[dict] | None = None
     approved: bool = True
+
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=3000)
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=3000)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=12)
 
 
 class RetrieveRequest(BaseModel):
@@ -147,7 +174,9 @@ async def confirm_discovery(
     if service is None:
         raise HTTPException(status_code=404, detail={"code": "DISCOVERY_DISABLED"})
     try:
-        task_id = await service.confirm(session_id, payload.selected_ids)
+        task_id = await service.confirm(
+            session_id, payload.selected_ids, user_id=payload.user_id
+        )
     except DiscoveryError as exc:
         raise HTTPException(status_code=422, detail={"code": "DISCOVERY_CONFIRM_FAILED", "message": str(exc)}) from exc
     return {"session_id": session_id, "task_id": task_id, "status": "PENDING"}
@@ -167,6 +196,28 @@ async def create_task(payload: CreateTaskRequest, request: Request) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail={"code": "INVALID_INPUT", "message": str(exc)}) from exc
     return {"task_id": task_id, "status": "PENDING"}
+
+
+@router.post("/internal/single/tasks", status_code=status.HTTP_201_CREATED)
+async def create_single_task(payload: SingleTaskRequest, request: Request) -> dict:
+    service = getattr(request.app.state, "single_service", None)
+    if service is None:
+        raise HTTPException(status_code=404, detail={"code": "SINGLE_DISABLED"})
+    try:
+        return await service.create(
+            input=payload.input,
+            question=payload.question,
+            mode=payload.mode,
+            user_id=payload.user_id,
+        )
+    except SingleVideoError as exc:
+        raise HTTPException(
+            status_code=400, detail={"code": exc.code, "message": exc.message}
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400, detail={"code": "INVALID_INPUT", "message": str(exc)}
+        ) from exc
 
 
 @router.post("/internal/tasks/{task_id}/parse", status_code=status.HTTP_202_ACCEPTED)
@@ -215,6 +266,25 @@ async def _parse_and_index(service, index_service, task_id: str, auto_index: boo
         logger.exception("auto_index_failed task=%s", task_id)
 
 
+@router.post("/internal/tasks/{task_id}/chat")
+async def chat_report(
+    task_id: str, payload: ChatRequest, request: Request
+) -> dict:
+    service = getattr(request.app.state, "chat_service", None)
+    if service is None:
+        raise HTTPException(status_code=404, detail={"code": "CHAT_DISABLED"})
+    try:
+        return await service.answer(
+            task_id,
+            payload.message,
+            [item.model_dump() for item in payload.history],
+        )
+    except ChatError as exc:
+        raise HTTPException(
+            status_code=409, detail={"code": exc.code, "message": exc.message}
+        ) from exc
+
+
 @router.post("/internal/tasks/{task_id}/plan")
 async def plan_report(task_id: str, request: Request) -> dict:
     service = request.app.state.report_service
@@ -242,8 +312,19 @@ async def resume_report_stream(
     task_id: str, payload: ResumeReportRequest, request: Request
 ) -> StreamingResponse:
     service = request.app.state.report_service
+
+    async def tracked_stream():
+        SSE_CONNECTIONS.inc()
+        try:
+            async for chunk in service.stream_resume(
+                task_id, outline=payload.outline, approved=payload.approved
+            ):
+                yield chunk
+        finally:
+            SSE_CONNECTIONS.dec()
+
     return StreamingResponse(
-        service.stream_resume(task_id, outline=payload.outline, approved=payload.approved),
+        tracked_stream(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
@@ -256,6 +337,16 @@ async def get_report(task_id: str, request: Request) -> dict:
         return await service.get_report(task_id)
     except ReportError as exc:
         raise HTTPException(status_code=404, detail={"code": "REPORT_NOT_FOUND", "message": str(exc)}) from exc
+
+
+@router.post("/internal/tasks/{task_id}/cancel")
+async def cancel_task(task_id: str, request: Request) -> dict:
+    service = request.app.state.parse_service
+    cancelled = await service.request_cancel(task_id)
+    return {
+        "task_id": task_id,
+        "status": "CANCELLED" if cancelled else "UNCHANGED",
+    }
 
 
 @router.get("/internal/tasks/{task_id}")

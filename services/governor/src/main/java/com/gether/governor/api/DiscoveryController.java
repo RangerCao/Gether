@@ -1,7 +1,9 @@
 package com.gether.governor.api;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.gether.governor.executor.ExecutorClient;
+import com.gether.governor.security.UserPrincipal;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,8 +33,14 @@ public class DiscoveryController {
     }
 
     @PostMapping("/{sessionId}/confirm")
-    public JsonNode confirm(@PathVariable String sessionId, @RequestBody JsonNode body) {
-        JsonNode result = executor.confirmDiscovery(sessionId, body);
+    public JsonNode confirm(
+            @PathVariable String sessionId,
+            @RequestBody JsonNode body,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal UserPrincipal principal
+    ) {
+        ObjectNode bodyWithUser = body.deepCopy();
+        bodyWithUser.put("user_id", principal.userId().toString());
+        JsonNode result = executor.confirmDiscovery(sessionId, bodyWithUser);
         String taskId = result.path("task_id").asText("");
         if (!taskId.isBlank()) {
             executor.triggerParse(UUID.fromString(taskId));

@@ -1,0 +1,521 @@
+/* Workbench shell: 两个研究模式是两页，不是同页上的两个 tab。 */
+:root {
+  --bg: #0b0c0e;
+  --panel: #14161a;
+  --panel-raised: #181b1f;
+  --line: #292d33;
+  --text: #eeede8;
+  --muted: #92979f;
+  --accent: #d8e08a;
+  --accent-warm: #e7c979;
+  --danger: #ff7a7a;
+  --sidebar-width: 252px;
+}
+
+body {
+  background: var(--bg);
+  font-family: "IBM Plex Sans", "Noto Sans SC", system-ui, sans-serif;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-height: 100vh;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Sidebar */
+.app-sidebar {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  height: 100vh;
+  padding: 26px 14px 18px;
+  overflow-y: auto;
+  background: #0e1012;
+  border-right: 1px solid var(--line);
+}
+
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 8px;
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: #10120a;
+  background: var(--accent);
+  border-radius: 9px;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+.brand-lockup div {
+  display: grid;
+  gap: 2px;
+}
+
+.brand-lockup b {
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+
+.brand-lockup div span {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.01em;
+}
+
+.sidebar-context {
+  display: grid;
+  gap: 4px;
+  padding: 14px 10px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.sidebar-context > span,
+.sidebar-section-head {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.sidebar-context b {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sidebar-context small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.mode-nav {
+  display: grid;
+  gap: 5px;
+}
+
+.mode-link {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  padding: 13px 12px;
+  text-align: left;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.mode-link:hover {
+  color: var(--text);
+  background: #171a1d;
+}
+
+.mode-link.active {
+  color: var(--text);
+  background: #1b1e22;
+  border-color: var(--line);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.mode-link-name {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.mode-link-desc {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.mode-link.active .mode-link-desc {
+  color: #b1b5b9;
+}
+
+.sidebar-recent {
+  min-height: 0;
+  margin-top: 2px;
+}
+
+.sidebar-section-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 10px 9px;
+}
+
+.sidebar-task-list {
+  display: grid;
+  gap: 3px;
+}
+
+.sidebar-task {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 9px 10px;
+  color: var(--text);
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.sidebar-task:hover,
+.sidebar-task.active {
+  background: #171a1d;
+  border-color: var(--line);
+}
+
+.sidebar-task .task-dot {
+  margin-top: 5px;
+}
+
+.sidebar-task-body {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sidebar-task-title {
+  overflow: hidden;
+  color: #d9d9d3;
+  font-size: 12px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-task-meta {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.sidebar-empty {
+  margin: 0;
+  padding: 4px 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.sidebar-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding: 14px 10px 0;
+  color: var(--muted);
+  font-size: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.engine-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.engine-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.engine-status.ok {
+  color: var(--accent);
+}
+
+.engine-status.ok i {
+  background: var(--accent);
+}
+
+/* Main frame */
+.app-main {
+  min-width: 0;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  height: 58px;
+  padding: 0 34px;
+  border-bottom: 1px solid var(--line);
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.breadcrumb b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.topbar-version {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.main-content {
+  width: min(1160px, calc(100% - 68px));
+  margin: 0 auto;
+  padding: 36px 0 44px;
+}
+
+/* Page heading: each mode gets its own page, not a tab panel. */
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 32px;
+  padding: 0 0 28px;
+  border-bottom: 1px solid var(--line);
+}
+
+.page-head-copy {
+  max-width: 760px;
+}
+
+.page-kicker {
+  margin: 0 0 10px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.page-head h1 {
+  max-width: 720px;
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(34px, 4vw, 52px);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+}
+
+.page-desc {
+  max-width: 650px;
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.page-head-meta {
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding-top: 4px;
+  text-align: right;
+}
+
+.page-head-count {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.page-head-note {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Process + composer */
+.mode-stage {
+  padding-top: 24px;
+}
+
+.process-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-bottom: 16px;
+}
+
+.process-step {
+  position: relative;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.process-step + .process-step::before {
+  content: "/";
+  margin-right: 14px;
+  color: #4b4f56;
+}
+
+.process-step.active {
+  color: var(--text);
+}
+
+.process-step.reached {
+  color: var(--accent);
+}
+
+.composer {
+  display: grid;
+  gap: 15px;
+  width: 100%;
+  padding: 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.composer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.composer-head b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.composer-head p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.composer-hint {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.composer input,
+.composer select {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  color: var(--text);
+  background: #0e1012;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: inherit;
+  font-size: 13px;
+}
+
+.composer input::placeholder {
+  color: #686d74;
+}
+
+.composer input:focus,
+.composer select:focus {
+  outline: none;
+  border-color: rgba(216, 224, 138, 0.65);
+}
+
+.composer-question {
+  height: 54px !important;
+  font-size: 16px !important;
+}
+
+.composer-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.control-field {
+  display: grid;
+  gap: 6px;
+  min-width: 120px;
+}
+
+.control-field span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.control-field input,
+.control-field select {
+  height: 38px;
+  font-size: 12px;
+}
+
+.composer-controls .primary-action {
+  min-width: 156px;
+  height: 40px;
+}
+
+.primary-action {
+  padding: 0 18px;
+  color: #10120a;
+  background: var(--accent);
+  border: 0;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primary-action:hover {
+  background: #e4eaa0;
+}
+
+.primary-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.composer-field {
+  display: grid;
+  gap: 6px;
+}
+
+.composer-field > span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.single-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 308px;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.single-outcomes {
+  padding: 20px;
+  background: #111316;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}

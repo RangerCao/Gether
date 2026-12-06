@@ -17,6 +17,8 @@ def build_llm_client(settings: Settings, provider: str | None = None) -> LLMClie
         config,
         timeout=settings.llm_timeout_seconds,
         max_retries=settings.llm_max_retries,
+        input_cost_per_1k=settings.llm_input_cost_per_1k,
+        output_cost_per_1k=settings.llm_output_cost_per_1k,
     )
 
 

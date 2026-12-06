@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -47,6 +48,13 @@ public class TaskController {
     ) {
     }
 
+    public record SingleTaskRequest(
+            @NotBlank String input,
+            String question,
+            String mode
+    ) {
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TaskView create(
@@ -56,12 +64,52 @@ public class TaskController {
         return service.create(request.videos(), request.question(), principal.userId());
     }
 
+    /** 单视频研报：BV 号或 B 站链接，任务在执行层创建并自动开始解析。 */
+    @PostMapping("/single")
+    @ResponseStatus(HttpStatus.CREATED)
+    public JsonNode createSingle(
+            @Valid @RequestBody SingleTaskRequest request,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal UserPrincipal principal
+    ) {
+        service.ensureQuota(principal.userId());
+        JsonNode result = executor.createSingleTask(
+                request.input().trim(),
+                request.question(),
+                request.mode(),
+                principal.userId()
+        );
+        String taskId = result.path("task_id").asText("");
+        if (!taskId.isBlank()) {
+            executor.triggerParse(UUID.fromString(taskId));
+        }
+        return result;
+    }
+
     @GetMapping
     public List<TaskSummary> list(
             @RequestParam(defaultValue = "12") int limit,
             @org.springframework.security.core.annotation.AuthenticationPrincipal UserPrincipal principal
     ) {
         return service.list(principal.userId(), limit);
+    }
+
+    @DeleteMapping("/{taskId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(
+            @PathVariable UUID taskId,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal UserPrincipal principal
+    ) {
+        service.delete(taskId, principal.userId());
+    }
+
+    @PostMapping("/{taskId}/cancel")
+    public TaskView cancel(
+            @PathVariable UUID taskId,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal UserPrincipal principal
+    ) {
+        service.requireAccess(taskId, principal.userId());
+        executor.cancel(taskId);
+        return service.get(taskId);
     }
 
     @GetMapping("/{taskId}")
@@ -107,6 +155,16 @@ public class TaskController {
     ) {
         service.requireAccess(taskId, principal.userId());
         return executor.report(taskId);
+    }
+
+    @PostMapping("/{taskId}/chat")
+    public JsonNode chat(
+            @PathVariable UUID taskId,
+            @RequestBody JsonNode body,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal UserPrincipal principal
+    ) {
+        service.requireAccess(taskId, principal.userId());
+        return executor.chat(taskId, body);
     }
 
     @PostMapping("/{taskId}/plan")

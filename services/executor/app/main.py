@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from app.api.routes import router
 from app.core.callbacks import CallbackClient
 from app.core.config import PROJECT_ROOT, Settings, get_settings
 from app.core.logging import configure_logging, get_logger
+from app.core.metrics import observe_http
 from app.core.storage import build_storage
 from app.discovery.bilibili_api import BilibiliApiSearchProvider
 from app.discovery.metadata import BilibiliMetadataClient
@@ -33,7 +35,9 @@ from app.ingest.sources.registry import SourceRegistry
 from app.llm.base import LLMClient
 from app.llm.factory import build_fallback_client, build_llm_client
 from app.repository import TaskRepository
+from app.services.chat_service import ReportChatService
 from app.services.parse_service import ParseService
+from app.single.service import SingleVideoService
 
 
 @asynccontextmanager
@@ -59,6 +63,7 @@ async def lifespan(app: FastAPI):
     if app.state.callback is not None:
         await app.state.callback.aclose()
     await app.state.report_service.aclose()
+    await app.state.single_service.aclose()
     fallback: LLMClient | None = app.state.fallback_llm
     if fallback is not None:
         await fallback.aclose()
@@ -95,6 +100,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings, storage=app.state.storage, llm=app.state.llm
     )
     app.state.report_repository = ReportRepository(settings)
+    app.state.chat_service = ReportChatService(
+        llm=app.state.llm,
+        task_repository=app.state.repository,
+        report_repository=app.state.report_repository,
+        settings=settings,
+    )
     app.state.report_service = ReportService(
         workflow=ReportWorkflow(
             llm=app.state.llm,
@@ -116,6 +127,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         pipeline=app.state.ingest,
         sources=app.state.sources,
         callback=app.state.callback,
+    )
+    app.state.single_service = SingleVideoService(
+        sources=app.state.sources,
+        parse_service=app.state.parse_service,
+        settings=settings,
     )
     app.state.discovery_service = None
     if settings.discovery_enabled:
@@ -173,6 +189,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(router)
+
+    @app.middleware("http")
+    async def http_metrics(request: Request, call_next):
+        if request.url.path == "/metrics":
+            return await call_next(request)
+        started = time.perf_counter()
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            route = request.scope.get("route")
+            path = getattr(route, "path", request.url.path)
+            observe_http(request.method, path, status, time.perf_counter() - started)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error_handler(request: Request, exc: RequestValidationError):

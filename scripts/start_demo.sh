@@ -4,6 +4,10 @@
 #   bash scripts/start_demo.sh start
 #   bash scripts/start_demo.sh status
 #   bash scripts/start_demo.sh stop
+# 兼容被 sh / dash 调用：重新用 bash 执行，避免 pipefail 报错。
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec bash "$0" "$@"
+fi
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,7 +18,7 @@ mkdir -p "$RUN_DIR" "$LOG_DIR"
 if [[ -f "$ROOT/.env" ]]; then
   set -a
   # shellcheck disable=SC1091
-  source "$ROOT/.env"
+  source <(sed 's/\r$//' "$ROOT/.env")
   set +a
 fi
 
@@ -61,20 +65,20 @@ ensure_docker() {
 
 ensure_postgres() {
   local name
-  for name in gether-postgres-local gether-postgres; do
-    if docker inspect "$name" >/dev/null 2>&1; then
-      docker start "$name" >/dev/null 2>&1 || true
-      for _ in $(seq 1 30); do
-        if docker exec "$name" pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
-          log "PostgreSQL 已就绪（$name:$POSTGRES_PORT）"
-          return
-        fi
-        sleep 1
-      done
-      fail "PostgreSQL 容器未就绪：$name"
-    fi
+  # 优先使用 compose 管理的 gether-postgres，再回退到旧的 local 容器。
+  for name in gether-postgres gether-postgres-local; do
+    docker inspect "$name" >/dev/null 2>&1 || continue
+    docker start "$name" >/dev/null 2>&1 || true
+    for _ in $(seq 1 30); do
+      if docker exec "$name" pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
+        log "PostgreSQL 已就绪（$name:$POSTGRES_PORT）"
+        return
+      fi
+      sleep 1
+    done
+    log "容器 $name 未就绪，尝试下一个"
   done
-  fail "找不到 gether-postgres-local / gether-postgres，请先执行 bash scripts/dev.sh up"
+  fail "找不到可用的 PostgreSQL 容器，请先执行 bash scripts/dev.sh up"
 }
 
 ensure_governor() {
@@ -113,6 +117,10 @@ start_executor() {
     nohup env POSTGRES_PORT="$POSTGRES_PORT" \
       GOVERNOR_BASE_URL="http://localhost:${GOVERNOR_PORT}" \
       HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}" \
+      HF_HOME="${HF_HOME:-D:/DevCache/huggingface}" \
+      HF_HUB_OFFLINE=1 \
+      NO_PROXY="bilibili.com,.bilibili.com,.bilivideo.com,.bilivideo.cn,.hdslb.com,.biliapi.net,b23.tv,localhost,127.0.0.1${NO_PROXY:+,$NO_PROXY}" \
+      no_proxy="bilibili.com,.bilibili.com,.bilivideo.com,.bilivideo.cn,.hdslb.com,.biliapi.net,b23.tv,localhost,127.0.0.1${NO_PROXY:+,$NO_PROXY}" \
       bash scripts/dev.sh executor \
       > "$LOG_DIR/executor.log" 2>&1 &
     echo $! > "$RUN_DIR/executor.pid"

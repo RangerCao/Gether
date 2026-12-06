@@ -1,0 +1,25 @@
+#!/bin/sh
+# 推送前门禁：按改动范围跑测试，失败则阻止 push。
+# 安装：git config core.hooksPath .githooks
+# 紧急绕过：git push --no-verify（不建议，CI 仍会拦截）
+set -eu
+
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT"
+
+# Git 通过 stdin 传入 refs，这里只需消费掉，避免阻塞。
+cat >/dev/null
+
+printf '\n[pre-push] 检查本次推送涉及的改动…\n'
+STRICT_ARGS=""
+if [ "${GETHER_STRICT_PUSH:-0}" = "1" ]; then
+  STRICT_ARGS="--strict"
+  printf '[pre-push] 严格模式：跳过 Java/集成测试将视为失败\n'
+fi
+# shellcheck disable=SC2086
+if ! bash scripts/test.sh changed $STRICT_ARGS; then
+  printf '\n[pre-push] 测试未通过，已阻止推送。\n' >&2
+  printf '          修复后重试；完整日志在 .run/test/。\n' >&2
+  exit 1
+fi
+printf '[pre-push] 通过，继续推送。\n'

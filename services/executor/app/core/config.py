@@ -110,6 +110,9 @@ class Settings(BaseSettings):
     asr_condition_on_previous_text: bool = False
     asr_vad_min_silence_ms: int = 500
     asr_vad_speech_pad_ms: int = 200
+    # 长音频分片：仅在 ASR_FAST_CONCURRENCY > 1 时启用，按片并发转写后按时间合并。
+    asr_chunk_seconds: int = 600
+    asr_chunk_overlap_seconds: float = 1.5
     asr_correction_enabled: bool = False
     asr_correction_batch_size: int = 30
     asr_correction_max_chars: int = 3000
@@ -140,7 +143,10 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 4096
     llm_timeout_seconds: int = 120
     llm_max_retries: int = 3
-    llm_concurrency: int = 4
+    llm_concurrency: int = 6
+    # 成本估算，0 表示不计算；按当前供应商每 1k token 的价格配置。
+    llm_input_cost_per_1k: float = 0.0
+    llm_output_cost_per_1k: float = 0.0
     llm_json_mode: bool = True
     llm_fallback_model: str | None = None
 
@@ -207,9 +213,12 @@ class Settings(BaseSettings):
     report_rebind_max_evidence: int = 1000
     report_rebind_timeout_seconds: int = 60
     # 快速模式：跳过 LLM critic，并行写章节，并跳过本地 cross-encoder rebind。
-    report_parallel_sections: int = 4
+    report_parallel_sections: int = 6
     report_fast_parallel_enabled: bool = True
     report_fast_rebind_enabled: bool = False
+    # 单视频研报：索引未就绪时最多等待后台索引的秒数，超时用时间轴兜底，
+    # 避免在写作线程里同步重建索引造成重复嵌入。
+    report_index_wait_seconds: float = 15.0
 
     # ---------- 视频发现（P2.6） ----------
     discovery_enabled: bool = True

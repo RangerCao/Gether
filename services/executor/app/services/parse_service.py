@@ -9,6 +9,7 @@ from typing import Any
 
 from app.contracts import TaskStatus, VideoRef
 from app.core.callbacks import CallbackClient
+from app.core.metrics import observe_stage, record_stage_failure, record_task_failure
 from app.ingest.pipeline import IngestPipeline
 from app.ingest.sources.registry import SourceRegistry
 from app.repository import InvalidTaskTransition, TaskRepository
@@ -21,6 +22,10 @@ class TaskNotFound(RuntimeError):
 
 
 class InvalidTaskState(RuntimeError):
+    pass
+
+
+class TaskCancelled(RuntimeError):
     pass
 
 
@@ -37,6 +42,7 @@ class ParseService:
         self.pipeline = pipeline
         self.sources = sources
         self.callback = callback
+        self._cancel_events: dict[str, asyncio.Event] = {}
 
     async def create_task(
         self,
@@ -45,6 +51,7 @@ class ParseService:
         *,
         question: str | None = None,
         mode: str = "quality",
+        extra: dict[str, Any] | None = None,
     ) -> str:
         cleaned = [url.strip() for url in urls if url and url.strip()]
         if not cleaned:
@@ -55,6 +62,16 @@ class ParseService:
         if question:
             payload["question"] = question.strip()
         payload["mode"] = mode if mode in {"fast", "quality"} else "quality"
+        if extra:
+            # 任务类型等附加信息（如 kind=single_video + 视频元数据），
+            # 不允许覆盖已归一化的 videos/question/mode。
+            payload.update(
+                {
+                    key: value
+                    for key, value in extra.items()
+                    if key not in {"videos", "question", "mode"}
+                }
+            )
         return await self.repository.create_task(payload, user_id=user_id)
 
     async def get_task(self, task_id: str) -> dict[str, Any]:
@@ -62,6 +79,13 @@ class ParseService:
         if task is None:
             raise TaskNotFound(task_id)
         return task
+
+    async def request_cancel(self, task_id: str) -> bool:
+        """用户取消：先置取消事件让解析在阶段边界退出，再落库状态。"""
+        self._cancel_events.setdefault(task_id, asyncio.Event()).set()
+        cancelled = await self.repository.cancel_task(task_id)
+        logger.info("task_cancel_requested task=%s changed=%s", task_id, cancelled)
+        return cancelled
 
     async def parse_task(self, task_id: str) -> dict[str, Any]:
         task = await self.get_task(task_id)
@@ -81,6 +105,8 @@ class ParseService:
         if not started:
             raise InvalidTaskState("任务状态已被其他请求修改")
 
+        cancel_event = asyncio.Event()
+        self._cancel_events[task_id] = cancel_event
         videos = task.get("input_json", {}).get("videos", [])
         mode = str(task.get("input_json", {}).get("mode") or "quality")
         warnings: list[str] = []
@@ -108,6 +134,8 @@ class ParseService:
             message: str,
             index: int,
         ) -> None:
+            if cancel_event.is_set():
+                raise TaskCancelled("用户已取消任务")
             nonlocal last_progress
             key = (index, stage)
             if current == 0 or key not in stage_started:
@@ -133,6 +161,7 @@ class ParseService:
             }
             if elapsed_ms is not None:
                 payload["elapsed_ms"] = elapsed_ms
+                observe_stage(stage, elapsed_ms / 1000)
             await notify("stage", payload)
 
         async def parse_one(index: int, item: Any) -> None:
@@ -173,9 +202,13 @@ class ParseService:
                     len(result.evidence),
                     inserted,
                 )
+            except TaskCancelled:
+                raise
             except Exception as exc:
                 code = getattr(exc, "code", "PARSE_FAILED")
                 message = getattr(exc, "message", str(exc))
+                record_task_failure(code)
+                record_stage_failure("parse_video", code)
                 failures.append(
                     {"url": self._url_of(item), "code": code, "message": message}
                 )
@@ -235,6 +268,9 @@ class ParseService:
                     error_code="NO_EVIDENCE",
                     error_message=reason,
                 )
+                await self._record_dead_letter(
+                    task_id, "NO_EVIDENCE", reason, {"failures": failures}
+                )
                 await notify(
                     "parse_failed",
                     {
@@ -277,6 +313,24 @@ class ParseService:
                 "warnings": warnings,
                 "failures": failures,
             }
+        except TaskCancelled:
+            logger.info("parse_task_cancelled task=%s", task_id)
+            await notify(
+                "parse_cancelled",
+                {
+                    "status": "CANCELLED",
+                    "stage": "cancelled",
+                    "message": "任务已取消",
+                    "progress": 100,
+                },
+            )
+            return {
+                "task_id": task_id,
+                "status": TaskStatus.CANCELLED.value,
+                "evidence_count": 0,
+                "warnings": warnings,
+                "failures": failures,
+            }
         except Exception as exc:
             logger.exception("parse_task_crashed task=%s", task_id)
             await self._safe_fail(task_id, "INTERNAL_ERROR", str(exc))
@@ -291,6 +345,8 @@ class ParseService:
                 },
             )
             raise
+        finally:
+            self._cancel_events.pop(task_id, None)
 
     async def get_task_summary(self, task_id: str) -> dict[str, Any]:
         task = await self.get_task(task_id)
@@ -342,3 +398,13 @@ class ParseService:
             )
         except InvalidTaskTransition:
             logger.warning("cannot_mark_failed task=%s status=%s", task_id, status)
+            return
+        await self._record_dead_letter(task_id, code, message)
+
+    async def _record_dead_letter(
+        self, task_id: str, code: str, message: str, payload: dict | None = None
+    ) -> None:
+        try:
+            await self.repository.record_dead_letter(task_id, code, message, payload)
+        except Exception as exc:
+            logger.warning("dead_letter_write_failed task=%s: %s", task_id, exc)

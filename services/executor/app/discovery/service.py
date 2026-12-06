@@ -309,7 +309,13 @@ class DiscoveryService:
             raise DiscoveryError("发现会话不存在")
         return session
 
-    async def confirm(self, session_id: str, selected_ids: list[str] | None = None) -> str:
+    async def confirm(
+        self,
+        session_id: str,
+        selected_ids: list[str] | None = None,
+        *,
+        user_id: str | None = None,
+    ) -> str:
         session = await self.get_session(session_id)
         if session["status"] == "CONFIRMED" and session["task_id"]:
             return session["task_id"]
@@ -326,6 +332,7 @@ class DiscoveryService:
             urls,
             question=session["question"],
             mode=(session.get("constraints") or {}).get("mode", "quality"),
+            user_id=user_id,
         )
         await self.repository.confirm(session_id, task_id, ids)
         return task_id

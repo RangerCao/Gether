@@ -15,6 +15,20 @@ export type VideoRef = {
   duration_ms: number | null;
 };
 
+export type VideoMeta = {
+  source?: string;
+  source_video_id: string;
+  url: string;
+  title: string | null;
+  uploader?: string | null;
+  duration_ms?: number | null;
+  views?: number | null;
+  published_at?: number | null;
+  description?: string | null;
+  cover?: string | null;
+  page?: number;
+};
+
 export type Facet = {
   id: string;
   label: string;
@@ -165,6 +179,9 @@ async function request<T>(
     await resetToken();
     return request<T>(path, init, false);
   }
+  if (response.status === 204) {
+    return undefined as T;
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     const detail = body?.detail;
@@ -207,10 +224,48 @@ export const api = {
         body: JSON.stringify({ selected_ids: selectedIds }),
       },
     ),
-  getTask: (taskId: string) =>
-    request<TaskDetail>(`/api/tasks/${taskId}`),
-  listTasks: (limit = 12) =>
-    request<TaskHistoryItem[]>(`/api/tasks?limit=${limit}`),
+  deleteTask: (taskId: string) =>
+    request<void>(`/api/tasks/${taskId}`, { method: "DELETE" }),
+  getTask: async (taskId: string) => {
+    const data = await request<Record<string, unknown>>(`/api/tasks/${taskId}`);
+    return {
+      ...data,
+      evidence_count: Number(data.evidence_count ?? data.evidenceCount ?? 0),
+      video_count: Number(data.video_count ?? data.videoCount ?? 0),
+      error_code: (data.error_code ?? data.errorCode ?? null) as string | null,
+      error_message: (data.error_message ?? data.errorMessage ?? null) as string | null,
+      created_at: String(data.created_at ?? data.createdAt ?? ""),
+      updated_at: String(data.updated_at ?? data.updatedAt ?? ""),
+    } as TaskDetail;
+  },
+  createSingle: (
+    input: string,
+    question?: string,
+    mode: "fast" | "quality" = "fast",
+  ) =>
+    request<SingleTaskResult>("/api/tasks/single", {
+      method: "POST",
+      body: JSON.stringify({
+        input,
+        mode,
+        ...(question ? { question } : {}),
+      }),
+    }),
+  listTasks: async (limit = 12) => {
+    const items = await request<Record<string, unknown>[]>(`/api/tasks?limit=${limit}`, {
+      cache: "no-store",
+    });
+    return items.map((data) => ({
+      ...data,
+      evidence_count: Number(data.evidence_count ?? data.evidenceCount ?? 0),
+      video_count: Number(data.video_count ?? data.videoCount ?? 0),
+      error_code: (data.error_code ?? data.errorCode ?? null) as string | null,
+      error_message: (data.error_message ?? data.errorMessage ?? null) as string | null,
+      created_at: String(data.created_at ?? data.createdAt ?? ""),
+      updated_at: String(data.updated_at ?? data.updatedAt ?? ""),
+      question: String(data.question ?? ""),
+    })) as TaskHistoryItem[];
+  },
   parseTask: (taskId: string) =>
     request<{ task_id: string; status: string; accepted: boolean }>(
       `/api/tasks/${taskId}/parse`,
@@ -274,11 +329,51 @@ export type Citation = {
 export type ReportData = {
   task_id: string;
   status: string;
+  kind?: "single_video" | "multi_video" | string;
+  video?: VideoMeta;
+  timeline?: {
+    index: number;
+    start_ms: number;
+    end_ms: number;
+    text: string;
+    evidence_ids: string[];
+  }[];
+  gaps?: {
+    claim_id: string;
+    section_id?: string;
+    text: string;
+    reason: string;
+  }[];
+  quality?: {
+    evidence_count?: number;
+    asr_count?: number;
+    ocr_count?: number;
+    frame_count?: number;
+    duration_ms?: number;
+    claim_count?: number;
+    verified_claim_count?: number;
+    support_rate?: number;
+    timeline_windows?: number;
+  };
   sections: { order_no: number; title: string; content_md: string; status: string }[];
   claims: Claim[];
   ledger: { claim_id: string; evidence_id: string | null; support_relation: string; conflict_type: string; verified: boolean }[];
   conflicts: Conflict[];
   citations?: Citation[];
+};
+
+export type SingleTaskResult = {
+  task_id: string;
+  status: string;
+  kind: string;
+  video: VideoMeta;
+};
+
+export type ChatHistoryItem = { role: "user" | "assistant"; content: string };
+export type ChatResult = {
+  task_id: string;
+  answer: string;
+  citations: Citation[];
 };
 
 export type StreamEvent = { id?: string; event: string; data: Record<string, unknown> };
@@ -291,6 +386,15 @@ export const reportApi = {
     ),
   report: (taskId: string) =>
     request<ReportData>(`/api/tasks/${taskId}/report`),
+  chat: (
+    taskId: string,
+    message: string,
+    history: ChatHistoryItem[] = [],
+  ) =>
+    request<ChatResult>(`/api/tasks/${taskId}/chat`, {
+      method: "POST",
+      body: JSON.stringify({ message, history }),
+    }),
   streamTaskEvents: async (
     taskId: string,
     onEvent: (event: StreamEvent) => void,
