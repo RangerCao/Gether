@@ -50,6 +50,7 @@ PostgreSQL(pgvector) + MinIO + Redis(可选)
 - [Discovery、证据检索与排序设计](docs/Discovery与检索排序设计.md)
 - [项目初衷与评测原则](docs/项目初衷与评测原则.md)
 - [简历项目定位与演示脚本](docs/简历项目定位与演示脚本.md)
+- [简历 bullet 与数字口径](docs/简历bullet.md)
 - [任务状态与错误链路设计](docs/任务状态与错误链路设计.md)
 - [前端信息架构与设计规范](docs/前端信息架构与设计规范.md)
 
@@ -107,7 +108,7 @@ guard 把「无引用的事实句」移出正文并列入证据缺口，把「�
 | P3 Agent 与裁决 | 🚧 LangGraph + HITL + Ledger/Guard + SSE + 冲突面板；多视频真实验收待补 |
 | P4 Java 治理层 | ✅ 状态机/虚拟线程/SSE/HMAC/前端代理/熔断/500 SSE soak/崩溃隔离/JWT |
 | P5 前端 | ✅ 自动链路；快速/高质量模式；阶段耗时；SSE 失败同步回退 |
-| P6 评测与包装 | 🚧 评测门禁 + 指标表 + Demo GIF 已落地（见上）；简历 bullet 数字 / 30 组冲突标注 / YouTube 实机验收待补 |
+| P6 评测与包装 | 🚧 评测门禁 + 指标表 + Demo GIF + 简历 bullet 已落地（数字口径见下）；30 组冲突标注 / YouTube 实机验收 / 端到端实机指标待补 |
 | 单视频研报 | ✅ B站 BV/链接 → 六段式研报 + 内容时间轴 + 证据缺口 |
 | 增量追加视频 | ✅ 跨任务素材复用 + 只解析新增视频 + 索引重建 + HITL 重新生成 |
 
@@ -145,6 +146,8 @@ CI 的 `eval-gate` job 与本地共用同一脚本与阈值（`eval/scripts/eval
   `python eval/scripts/judge_claim_support.py --backend llm`（需 LLM 配置，离线不可复现）。
 - `citation_valid_rate` / `timestamp_valid_rate` 是**引用格式与时间戳结构校验**，不等于
   「证据在语义上支持结论」；语义层由 LLM-as-judge 与人工标注基准集覆盖。
+
+> 哪些数字可以写进简历、每个数字对应哪个产物文件与复现命令、以及**暂时不能写**的未实测指标，见 [简历 bullet 与数字口径](docs/简历bullet.md)。
 
 ## 单视频研报
 
