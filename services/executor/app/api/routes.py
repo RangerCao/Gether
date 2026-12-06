@@ -17,7 +17,7 @@ from app.graph.service import ReportError
 from app.index.service import IndexNotFound
 from app.ingest.sources.base import SourceError
 from app.services.chat_service import ChatError
-from app.services.parse_service import TaskNotFound
+from app.services.parse_service import InvalidTaskState, TaskNotFound
 from app.single.service import SingleVideoError
 
 router = APIRouter()
@@ -37,6 +37,10 @@ class CreateTaskRequest(BaseModel):
     videos: list[str] = Field(min_length=1)
     user_id: str | None = None
     question: str | None = None
+
+
+class AppendVideosRequest(BaseModel):
+    videos: list[str] = Field(min_length=1, max_length=8)
 
 
 class SingleTaskRequest(BaseModel):
@@ -249,7 +253,57 @@ async def parse_task(
     return {"task_id": task_id, "status": "PARSING", "accepted": True}
 
 
-async def _parse_and_index(service, index_service, task_id: str, auto_index: bool) -> None:
+@router.post("/internal/tasks/{task_id}/append", status_code=status.HTTP_202_ACCEPTED)
+async def append_task(
+    task_id: str,
+    payload: AppendVideosRequest,
+    request: Request,
+    background: BackgroundTasks,
+) -> dict:
+    """增量追加视频：复用其它任务已有素材，只解析真正的新视频。
+
+    任务回到 PENDING 后由后台解析 + force 重建索引，最终停在 PLANNING，
+    由用户确认大纲后重新生成研报（保留 HITL，不自动覆盖结论）。
+    """
+    service = request.app.state.append_service
+    try:
+        result = await service.prepare(task_id, payload.videos)
+    except TaskNotFound as exc:
+        raise HTTPException(status_code=404, detail={"code": "TASK_NOT_FOUND"}) from exc
+    except InvalidTaskState as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "INVALID_TASK_STATE", "message": str(exc)},
+        ) from exc
+    except SourceError as exc:
+        raise HTTPException(
+            status_code=400, detail={"code": exc.code, "message": exc.message}
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail={"code": "INVALID_INPUT", "message": str(exc)}) from exc
+
+    if not result["changed"]:
+        return {**result, "accepted": False}
+
+    background.add_task(
+        _parse_and_index,
+        request.app.state.parse_service,
+        request.app.state.index_service,
+        task_id,
+        True,
+        force_index=True,
+    )
+    return {**result, "accepted": True}
+
+
+async def _parse_and_index(
+    service,
+    index_service,
+    task_id: str,
+    auto_index: bool,
+    *,
+    force_index: bool = False,
+) -> None:
     try:
         await service.parse_task(task_id)
     except Exception:
@@ -261,7 +315,9 @@ async def _parse_and_index(service, index_service, task_id: str, auto_index: boo
     if task.get("status") != "PLANNING":
         return
     try:
-        await index_service.index_task(task_id)
+        # 追加视频后必须 force：chunks 是任务级 replace 语义，
+        # 不重建的话新增素材不会进入检索池。
+        await index_service.index_task(task_id, force=force_index)
     except Exception:
         logger.exception("auto_index_failed task=%s", task_id)
 

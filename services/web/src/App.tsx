@@ -998,6 +998,7 @@ export default function App() {
           ready={taskStatus === "PLANNING"}
           autoStart={autoReport}
           embedded
+          onTaskRefresh={() => setPollKey((value) => value + 1)}
         />
       )}
 

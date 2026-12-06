@@ -167,6 +167,17 @@ public class TaskController {
         return executor.chat(taskId, body);
     }
 
+    @PostMapping("/{taskId}/append")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public JsonNode appendVideos(
+            @PathVariable UUID taskId,
+            @RequestBody JsonNode body,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal UserPrincipal principal
+    ) {
+        service.requireAccess(taskId, principal.userId());
+        return executor.appendVideos(taskId, body);
+    }
+
     @PostMapping("/{taskId}/plan")
     public JsonNode plan(
             @PathVariable UUID taskId,

@@ -120,6 +120,14 @@ public class ExecutorClient {
                 .body(JsonNode.class);
     }
 
+    public JsonNode appendVideos(UUID taskId, JsonNode body) {
+        return client.post()
+                .uri("/internal/tasks/{id}/append", taskId)
+                .body(body)
+                .retrieve()
+                .body(JsonNode.class);
+    }
+
     public JsonNode report(UUID taskId) {
         return client.get()
                 .uri("/internal/tasks/{id}/report", taskId)

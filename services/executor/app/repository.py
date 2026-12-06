@@ -234,6 +234,21 @@ class TaskRepository:
                 (task_id, limit),
             )
             rows = await cursor.fetchall()
+        return self._to_packets(rows)
+
+    async def list_videos(self, task_id: str) -> list[dict[str, Any]]:
+        async with self.db.connection() as conn:
+            cursor = await conn.execute(
+                "SELECT id, source, source_video_id, page, url, title, duration_ms "
+                "FROM videos WHERE task_id = %s ORDER BY created_at",
+                (task_id,),
+            )
+            rows = await cursor.fetchall()
+        return [dict(row) for row in rows]
+
+    # ---------- 跨任务素材复用（分支4：增量追加视频） ----------
+
+    def _to_packets(self, rows: list[Any]) -> list[EvidencePacket]:
         return [
             EvidencePacket(
                 evidence_id=str(row["id"]),
@@ -253,12 +268,73 @@ class TaskRepository:
             for row in rows
         ]
 
-    async def list_videos(self, task_id: str) -> list[dict[str, Any]]:
+    async def reusable_material_keys(
+        self, exclude_task_id: str, limit: int = 5000
+    ) -> set[tuple[str, str, int]]:
+        """其它任务里「已解析出证据」的源视频身份集合，供追加时批量判定复用。"""
         async with self.db.connection() as conn:
             cursor = await conn.execute(
-                "SELECT id, source, source_video_id, page, url, title, duration_ms "
-                "FROM videos WHERE task_id = %s ORDER BY created_at",
-                (task_id,),
+                "SELECT DISTINCT v.source, v.source_video_id, v.page "
+                "FROM videos v "
+                "JOIN evidence_packets e ON e.video_id = v.id "
+                "WHERE v.task_id <> %s "
+                "LIMIT %s",
+                (exclude_task_id, limit),
             )
             rows = await cursor.fetchall()
-        return [dict(row) for row in rows]
+        return {(str(r["source"]), str(r["source_video_id"]), int(r["page"])) for r in rows}
+
+    async def find_reusable_evidence(
+        self,
+        *,
+        source: str,
+        source_video_id: str,
+        page: int,
+        exclude_task_id: str,
+        limit: int = 2000,
+    ) -> list[EvidencePacket]:
+        """取同一源视频在其它任务里的证据；只选证据数最多的一个 donor 任务。
+
+        只选一个 donor，避免把多个任务的重复证据混进同一份研报；
+        `exclude_task_id` 排除当前任务自身。
+        """
+        async with self.db.connection() as conn:
+            cursor = await conn.execute(
+                "SELECT v.id AS video_id, count(e.id) AS n "
+                "FROM videos v "
+                "JOIN evidence_packets e ON e.video_id = v.id "
+                "WHERE v.source = %s AND v.source_video_id = %s AND v.page = %s "
+                "AND v.task_id <> %s "
+                "GROUP BY v.id ORDER BY n DESC LIMIT 1",
+                (source, source_video_id, page, exclude_task_id),
+            )
+            donor = await cursor.fetchone()
+            if donor is None:
+                return []
+            cursor = await conn.execute(
+                "SELECT * FROM evidence_packets WHERE video_id = %s "
+                "ORDER BY start_ms LIMIT %s",
+                (str(donor["video_id"]), limit),
+            )
+            rows = await cursor.fetchall()
+        return self._to_packets(rows)
+
+    async def reopen_for_append(
+        self, task_id: str, input_json: dict[str, Any]
+    ) -> bool:
+        """追加视频专用状态回退：只放开 DONE/PLANNING/FAILED -> PENDING。
+
+        **不修改 `TASK_TRANSITIONS`**：终态不可回退是任务状态机的安全约束，
+        这里用显式白名单 + 专用 SQL 表达「用户主动追加素材」这一唯一例外，
+        避免任何其它路径意外把已完成任务改回可解析状态。
+        """
+        async with self.db.connection() as conn:
+            cursor = await conn.execute(
+                "UPDATE tasks SET status = 'PENDING', progress = 0, "
+                "error_code = NULL, error_message = NULL, "
+                "input_json = %s, version = version + 1, updated_at = now() "
+                "WHERE id = %s AND status IN ('DONE','PLANNING','FAILED') "
+                "RETURNING id",
+                (Jsonb(input_json), task_id),
+            )
+            return await cursor.fetchone() is not None

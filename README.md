@@ -93,6 +93,7 @@ guard 把「无引用的事实句」移出正文并列入证据缺口，把「�
 | P5 前端 | ✅ 自动链路；快速/高质量模式；阶段耗时；SSE 失败同步回退 |
 | P6 评测与包装 | 🚧 评测门禁 + 指标表已落地（见下）；Demo GIF / 简历 bullet 待补 |
 | 单视频研报 | ✅ B站 BV/链接 → 六段式研报 + 内容时间轴 + 证据缺口 |
+| 增量追加视频 | ✅ 跨任务素材复用 + 只解析新增视频 + 索引重建 + HITL 重新生成 |
 
 ## 评测门禁与指标
 
@@ -172,6 +173,33 @@ curl -X POST http://localhost:8080/api/tasks/<task_id>/chat   -H "Authorization:
   ]
 }
 ```
+
+## 增量追加视频
+
+对已生成研报（或已解析）的任务追加新视频，不必从头重跑整条链路：
+
+```bash
+# 治理层（需 JWT）
+curl -X POST http://localhost:8080/api/tasks/<taskId>/append \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{"videos":["BV1xx411c7mD","https://www.bilibili.com/video/BV1yy411c7mE"]}'
+
+# 执行层直连
+curl -X POST http://localhost:8000/internal/tasks/<taskId>/append \
+  -H "Content-Type: application/json" \
+  -d '{"videos":["BV1xx411c7mD"]}'
+```
+
+行为与口径：
+
+- 按 `(source, source_video_id, page)` 判重：本任务已有、同一批内重复的直接跳过。
+- **跨任务素材复用**：同一源视频在其它任务里已解析出证据时，复制其证据包到本任务（生成新 `evidence_id`，保留文本、时间戳、模态与 `content_hash`），跳过下载 / ASR / OCR；`ON CONFLICT (video_id, content_hash)` 保证重复追加幂等。**不共享 evidence_id**，避免跨任务账本互相污染。
+- 只有真正没解析过的视频才进入解析流程；`chunks` 是任务级 `replace_chunks` 语义，追加后按任务 `force` 重建索引（素材层增量、索引层重建）。
+- 用专用 `reopen_for_append` 把 `DONE` / `PLANNING` / `FAILED` 放回 `PENDING` → 解析 → 索引 → `PLANNING`。**不放宽通用任务状态机**（终态不可回退仍是默认约束），不删旧研报；用户确认大纲后重新生成，HITL 保留。
+- 前端在研报操作区点「追加视频 +」展开面板，支持空格 / 逗号分隔多个链接（最多 8 个），并显示复用 / 新解析 / 跳过数量与复用证据条数。
+
+离线回归：`pytest -q tests/test_material_reuse.py`（19 例，纯决策层 + fake 仓储，无需数据库）。
 
 ## 一键启动（推荐）
 

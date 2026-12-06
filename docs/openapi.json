@@ -379,6 +379,58 @@
         }
       }
     },
+    "/internal/tasks/{task_id}/append": {
+      "post": {
+        "summary": "Append Task",
+        "description": "增量追加视频：复用其它任务已有素材，只解析真正的新视频。\n\n任务回到 PENDING 后由后台解析 + force 重建索引，最终停在 PLANNING，\n由用户确认大纲后重新生成研报（保留 HITL，不自动覆盖结论）。",
+        "operationId": "append_task_internal_tasks__task_id__append_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppendVideosRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Append Task Internal Tasks  Task Id  Append Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/internal/tasks/{task_id}/chat": {
       "post": {
         "summary": "Chat Report",
@@ -870,6 +922,24 @@
   },
   "components": {
     "schemas": {
+      "AppendVideosRequest": {
+        "properties": {
+          "videos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Videos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "videos"
+        ],
+        "title": "AppendVideosRequest"
+      },
       "ChatRequest": {
         "properties": {
           "message": {
