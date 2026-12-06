@@ -17,6 +17,9 @@ dependencies = [
     "langgraph>=1.0.0",
     "langgraph-checkpoint-postgres>=3.0.0",
     "prometheus-client>=0.20.0",
+    # 中文 BM25 检索：app/index/bm25.py 顶层导入，必须进基础依赖（CI 干净环境）
+    "jieba>=0.42.1",
+    "rank-bm25>=0.2.2",
 ]
 
 [project.optional-dependencies]
