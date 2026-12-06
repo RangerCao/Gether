@@ -237,3 +237,92 @@ async def test_multi_video_conflict_end_to_end():
     assert len(final["conflicts"]) == 1
     assert final["conflicts"][0]["type"] == "numeric_mismatch"
     assert any(entry["support_relation"] == "rebut" for entry in final["ledger"])
+
+
+# ---------- 主动反证检索：把「11 来源仍 0 冲突」变成可兑现 ----------
+
+E3 = "33333333-3333-3333-3333-333333333333"
+E4 = "44444444-4444-4444-4444-444444444444"
+
+
+class OneSidedLLM(FakeLLM):
+    """只写「乐观」结论：正文里不存在与它对立的 claim。
+
+    模拟真实场景：Writer 每章只看到同立场 top-k 证据，于是
+    detect_conflicts 两两比较永远撞不出跨来源分歧。
+    """
+
+    async def complete(self, role, messages, *, json_mode=False, max_tokens=None):
+        if role == LLMRole.PLANNER:
+            return '{"sections":[{"id":"s1","title":"效率现状","points":["实测"]}]}'
+        if role == LLMRole.CRITIC:
+            return '{"supported":true,"reason":"ok","missing":[]}'
+        return f"AI 编程工具能提升开发效率，实测提升约 30% [ev:{E1}]。"
+
+
+class CounterEvidenceRepo(FakeTaskRepo):
+    """v1 是正文引用的支持证据；v2 有两条未被正文引用的反证。"""
+
+    def __init__(self):
+        super().__init__()
+        self.evidence = [
+            EvidencePacket(
+                evidence_id=E1, task_id="t1", video_id="v1", modality="asr",
+                text="AI 编程工具能提升开发效率，实测提升约 30%",
+                start_ms=1000, end_ms=2000,
+                source_type=EvidenceSourceType.WHISPER, content_hash="h1",
+            ),
+            EvidencePacket(
+                evidence_id=E3, task_id="t1", video_id="v2", modality="asr",
+                text="AI 编程工具反而降低开发效率，实测下降约 5%，存在质量风险",
+                start_ms=3000, end_ms=4000,
+                source_type=EvidenceSourceType.WHISPER, content_hash="h3",
+            ),
+            EvidencePacket(
+                evidence_id=E4, task_id="t1", video_id="v3", modality="asr",
+                text="有测评认为效率提升被夸大，实际提升仅约 8%",
+                start_ms=5000, end_ms=6000,
+                source_type=EvidenceSourceType.WHISPER, content_hash="h4",
+            ),
+        ]
+
+
+@pytest.mark.asyncio
+async def test_counter_evidence_turns_zero_conflicts_into_positive():
+    """核心兑现：无对立 claim 的单边研报，反证检索仍产出跨来源冲突。"""
+    settings = __import__("app.core.config", fromlist=["Settings"]).Settings(
+        _env_file=None, llm_provider="mock"
+    )
+
+    def build(enabled: bool):
+        return ReportWorkflow(
+            llm=OneSidedLLM(),  # type: ignore[arg-type]
+            index_service=FakeIndex(),  # type: ignore[arg-type]
+            task_repository=CounterEvidenceRepo(),  # type: ignore[arg-type]
+            settings=settings.model_copy(update={"report_counter_evidence_enabled": enabled}),
+        ).build(MemorySaver())
+
+    # 关掉开关：维持旧行为，0 冲突（作为对照基线）。
+    graph_off = build(False)
+    config_off = {"configurable": {"thread_id": "t-counter-off"}}
+    first_off = await graph_off.ainvoke({"task_id": "t1"}, config_off)
+    off = await graph_off.ainvoke(Command(resume={"outline": first_off["outline"]}), config_off)
+    assert off["conflicts"] == []
+
+    # 打开开关：反证检索在其他视频里找到反驳证据，产出 conflict + rebut/mixed。
+    graph_on = build(True)
+    config_on = {"configurable": {"thread_id": "t-counter-on"}}
+    first_on = await graph_on.ainvoke({"task_id": "t1"}, config_on)
+    on = await graph_on.ainvoke(Command(resume={"outline": first_on["outline"]}), config_on)
+    assert len(on["conflicts"]) >= 1
+    assert any(
+        conflict.get("origin") == "counter_evidence" for conflict in on["conflicts"]
+    )
+    assert any(entry["support_relation"] in {"rebut", "mixed"} for entry in on["ledger"])
+    assert any(claim.get("origin") == "counter_evidence" for claim in on["claims"])
+    assert any("反证检索发现" in w for w in on["warnings"])
+    # 反证 claim 引用的必须是真实存在、且来自其他视频的证据。
+    evidence_ids = {item.evidence_id for item in CounterEvidenceRepo().evidence}
+    for claim in on["claims"]:
+        if claim.get("origin") == "counter_evidence":
+            assert set(claim["evidence_ids"]) <= evidence_ids

@@ -11,6 +11,10 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from app.core.config import Settings
+from app.graph.counter_evidence import (
+    build_counter_claims,
+    candidates_from_evidence_map,
+)
 from app.graph.guard import (
     CITATION_RE,
     apply_conflicts,
@@ -475,6 +479,40 @@ class ReportWorkflow:
                 )
         else:
             conflicts = detect_conflicts(claims, evidence_map)
+            # 主动反证检索：正文 claims 往往是「同立场 top-k」写出来的，
+            # 两两比较几乎撞不出跨来源分歧。这里为每条 claim 去其他视频
+            # 找反驳证据，命中后把真实证据构造成「反方 claim」并入账本。
+            # 纯内存确定性判定，失败只降级告警，绝不阻塞研报产出。
+            if self.settings.report_counter_evidence_enabled:
+                try:
+                    counter_candidates = candidates_from_evidence_map(
+                        claims,
+                        evidence_map,
+                        max_claims=self.settings.report_counter_evidence_max_claims,
+                        max_candidates_per_claim=self.settings.report_counter_evidence_max_candidates,
+                    )
+                    counter_claims, counter_conflicts = build_counter_claims(
+                        claims,
+                        counter_candidates,
+                        evidence_map,
+                        similarity_threshold=self.settings.report_counter_evidence_similarity,
+                        max_per_claim=self.settings.report_counter_evidence_max_per_claim,
+                        max_evidence_reuse=self.settings.report_counter_evidence_max_reuse,
+                    )
+                    if counter_conflicts:
+                        claims = [*claims, *counter_claims]
+                        conflicts = [*conflicts, *counter_conflicts]
+                        warnings.append(
+                            f"反证检索发现 {len(counter_conflicts)} 组跨来源分歧，已计入冲突裁决"
+                        )
+                except Exception as exc:
+                    logger.warning(
+                        "counter_evidence_failed task=%s: %s", state["task_id"], exc
+                    )
+                    warnings.append(f"反证检索未执行（已降级，不影响正文）：{exc}")
+            # 反方 claim 并入后重建账本：既保留「反方证据支撑反方 claim」的
+            # support 条目，也让 apply_conflicts 正确追加 rebut / mixed 关系。
+            ledger = build_ledger(claims, evidence_map)
             ledger = apply_conflicts(ledger, conflicts, claims)
             report = assemble_report(state.get("outline", []), drafts)
         if guard_stats.get("sentences_removed"):
