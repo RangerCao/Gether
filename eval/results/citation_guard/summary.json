@@ -1,0 +1,77 @@
+{
+  "reports": 6,
+  "unsupported_before": 78,
+  "non_assertion_filtered": 24,
+  "unsupported_after": 54,
+  "filter_rate": 0.3077,
+  "rows": [
+    {
+      "task": "059254f0",
+      "claims": 4,
+      "unsupported_before": 2,
+      "non_assertion_filtered": 2,
+      "unsupported_after": 0
+    },
+    {
+      "task": "15cfa81d",
+      "claims": 44,
+      "unsupported_before": 4,
+      "non_assertion_filtered": 2,
+      "unsupported_after": 2
+    },
+    {
+      "task": "18f0ad2f",
+      "claims": 43,
+      "unsupported_before": 14,
+      "non_assertion_filtered": 4,
+      "unsupported_after": 10
+    },
+    {
+      "task": "4233f903",
+      "claims": 44,
+      "unsupported_before": 17,
+      "non_assertion_filtered": 8,
+      "unsupported_after": 9
+    },
+    {
+      "task": "bf850d3f",
+      "claims": 2,
+      "unsupported_before": 1,
+      "non_assertion_filtered": 1,
+      "unsupported_after": 0
+    },
+    {
+      "task": "dc931998",
+      "claims": 83,
+      "unsupported_before": 40,
+      "non_assertion_filtered": 7,
+      "unsupported_after": 33
+    }
+  ],
+  "checks": [
+    {
+      "name": "有支撑句保留在正文",
+      "passed": true
+    },
+    {
+      "name": "加粗标题保留在正文",
+      "passed": true
+    },
+    {
+      "name": "诚实元陈述保留在正文",
+      "passed": true
+    },
+    {
+      "name": "无引用事实句硬降级",
+      "passed": true
+    },
+    {
+      "name": "低支撑引用为软降级",
+      "passed": true
+    },
+    {
+      "name": "gaps 契约含 claim_id",
+      "passed": true
+    }
+  ]
+}

@@ -228,6 +228,12 @@ class Settings(BaseSettings):
     report_counter_evidence_max_per_claim: int = 1
     report_counter_evidence_max_reuse: int = 2
 
+    # 引用忠实度前置 guard（P9-005）：句级校验引用有效率与时间戳合法性，
+    # 把不支撑的结论降级进 gaps；同时过滤标题/元陈述被误抽成 claim。
+    report_citation_guard_enabled: bool = True
+    report_citation_guard_min_support: float = 0.20
+    report_citation_guard_max_gaps: int = 12
+
     # ---------- 视频发现（P2.6） ----------
     discovery_enabled: bool = True
     discovery_sources: str = "bilibili"

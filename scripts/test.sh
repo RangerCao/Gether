@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Gether 分层测试运行器。
 #
-#   bash scripts/test.sh fast          静态检查 + 单元测试 + 冲突基准评测 + 前端构建（默认门禁）
+#   bash scripts/test.sh fast          静态检查 + 单元测试 + 离线评测门禁 + 前端构建（默认门禁）
 #   bash scripts/test.sh integration   数据库集成测试（需要 Postgres）
 #   bash scripts/test.sh java          治理层单元测试（需要 JDK + Maven）
 #   bash scripts/test.sh e2e --input BV1xx411c7mD   单视频端到端（需要完整栈）
 #   bash scripts/test.sh changed       按改动范围自动选择层级（pre-push 使用）
 #   bash scripts/test.sh all           fast + java + integration
-#   bash scripts/test.sh changed       graph/eval 改动会附带跑离线冲突基准评测
+#   bash scripts/test.sh changed       graph/eval 改动会附带跑离线评测门禁
 #
 # 选项：--base <ref>  --strict（跳过视为失败）  --input <BV/链接>
 # 兼容被 sh / dash 调用：重新用 bash 执行，避免 pipefail 报错。
@@ -100,6 +100,16 @@ tier_eval_conflicts() {
   fi
   # 纯离线确定性评测：不依赖 DB / LLM / 运行中服务，可随 fast 门禁一起跑。
   run_step "eval-conflicts" bash -c "cd \"$ROOT\" && \"$PY\" eval/scripts/eval_conflicts.py --no-write"
+}
+
+tier_eval_citation_guard() {
+  resolve_python
+  if [[ -z "$PY" ]]; then
+    skip "未找到 Python 虚拟环境：bash scripts/dev.sh install"
+    return
+  fi
+  # 纯离线确定性评测：重放真实审计样本，验证非断言过滤与软硬降级行为。
+  run_step "eval-citation-guard" bash -c "cd \"$ROOT\" && \"$PY\" eval/scripts/eval_citation_guard.py --no-write"
 }
 
 tier_web() {
@@ -228,7 +238,7 @@ tier_changed() {
   while IFS= read -r f; do
     [[ -z "$f" ]] && continue
     case "$f" in
-      eval/datasets/*|eval/scripts/*) is_eval=1 ;;
+      eval/datasets/*|eval/scripts/*|eval/results/*) is_eval=1 ;;
       services/executor/app/graph/*|services/executor/app/ingest/*|services/executor/app/index/*|services/executor/app/api/*|services/executor/app/services/*|services/executor/app/single/*|services/executor/app/main.py|services/executor/app/repository.py|services/executor/app/contracts.py|infra/migrations/*|infra/initdb/*)
         is_executor=1; is_main=1 ;;
       services/executor/*) is_executor=1 ;;
@@ -254,6 +264,7 @@ tier_changed() {
     tier_lint
     tier_unit
     tier_eval_conflicts
+    tier_eval_citation_guard
   fi
   if [[ "$is_web" == "1" ]]; then
     tier_web
@@ -268,12 +279,12 @@ tier_changed() {
 
 say "Gether 测试 · $TIER"
 case "$TIER" in
-  fast) tier_lint; tier_unit; tier_eval_conflicts; tier_web ;;
+  fast) tier_lint; tier_unit; tier_eval_conflicts; tier_eval_citation_guard; tier_web ;;
   integration) tier_integration ;;
   java) tier_java ;;
   e2e) tier_e2e ;;
   changed) tier_changed ;;
-  all) tier_lint; tier_unit; tier_eval_conflicts; tier_web; tier_java; tier_integration ;;
+  all) tier_lint; tier_unit; tier_eval_conflicts; tier_eval_citation_guard; tier_web; tier_java; tier_integration ;;
 esac
 
 say "结果"

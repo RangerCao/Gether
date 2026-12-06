@@ -69,6 +69,16 @@ python eval/scripts/eval_conflicts.py
 
 数据集 `eval/datasets/conflict_pairs.json` 标注了「正文 claim ↔ 其他来源反证」的观点相反配对，以及同视频 / 主题不相干 / 同立场三类负样本，用于回归验证 `conflicts` 不会恒为 0、也不会乱报。
 
+引用忠实度 guard 的离线回归评测（重放真实质量审计样本，纯离线确定性，已接入 `test.sh fast` 门禁）：
+
+```bash
+python eval/scripts/eval_citation_guard.py
+# 结果：eval/results/citation_guard/summary.md
+# 6 份真实研报：unsupported 78 → 54（过滤 24 条标题/元陈述，下降 30.8%）
+```
+
+guard 把「无引用的事实句」移出正文并列入证据缺口，把「有引用但低支撑 / 时间戳异常」的句子保留正文并标记待复核；同时不再把加粗标题与「现有证据不足」这类诚实降级话术误算成无支撑结论。
+
 ## 当前进度
 
 | 阶段 | 状态 |

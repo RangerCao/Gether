@@ -326,3 +326,91 @@ async def test_counter_evidence_turns_zero_conflicts_into_positive():
     for claim in on["claims"]:
         if claim.get("origin") == "counter_evidence":
             assert set(claim["evidence_ids"]) <= evidence_ids
+
+
+# ---------- 引用忠实度前置 guard（P9-005） ----------
+
+class GuardLLM(FakeLLM):
+    """一章里混合：带引用的支撑句、无引用事实句、加粗标题、元陈述。"""
+
+    async def complete(self, role, messages, *, json_mode=False, max_tokens=None):
+        if role == LLMRole.PLANNER:
+            return '{"sections":[{"id":"s1","title":"效率现状","points":["实测"]}]}'
+        if role == LLMRole.CRITIC:
+            return '{"supported":true,"reason":"ok","missing":[]}'
+        return (
+            "**核心结论**" + chr(10)
+            + f"AI 编程工具能提升效率 [ev:{E1}]。" + chr(10)
+            + "该工具还会显著降低企业的长期运维开支。" + chr(10)
+            + "关于长期耐久性，现有证据不足，无法进一步展开。"
+        )
+
+
+@pytest.mark.asyncio
+async def test_citation_guard_downgrades_unbound_sentence_and_keeps_body():
+    settings = __import__("app.core.config", fromlist=["Settings"]).Settings(
+        _env_file=None, llm_provider="mock"
+    )
+
+    def build(enabled: bool):
+        return ReportWorkflow(
+            llm=GuardLLM(),  # type: ignore[arg-type]
+            index_service=FakeIndex(),  # type: ignore[arg-type]
+            task_repository=FakeTaskRepo(),  # type: ignore[arg-type]
+            settings=settings.model_copy(
+                update={"report_citation_guard_enabled": enabled}
+            ),
+        ).build(MemorySaver())
+
+    graph_on = build(True)
+    config = {"configurable": {"thread_id": "t-guard-on"}}
+    first = await graph_on.ainvoke({"task_id": "t1"}, config)
+    on = await graph_on.ainvoke(Command(resume={"outline": first["outline"]}), config)
+
+    body = on["drafts"]["s1"]
+    assert "AI 编程工具能提升效率" in body          # 有支撑句保留
+    assert "**核心结论**" in body                    # 标题保留（不删成骨架）
+    assert "现有证据不足" in body                    # 诚实话术保留
+    assert "降低企业的长期运维开支" not in body     # 无引用事实句硬降级
+    assert any("未绑定" in gap["reason"] for gap in on["gaps"])
+    assert any("gap-" in gap["claim_id"] for gap in on["gaps"])
+    # 标题 / 元陈述不应被抽成 claim 虚增 unsupported
+    assert not any("核心结论" in c["text"] for c in on["claims"])
+    assert not any("证据不足" in c["text"] for c in on["claims"])
+    assert any("引用" in w for w in on["warnings"])
+
+    graph_off = build(False)
+    config_off = {"configurable": {"thread_id": "t-guard-off"}}
+    first_off = await graph_off.ainvoke({"task_id": "t1"}, config_off)
+    off = await graph_off.ainvoke(
+        Command(resume={"outline": first_off["outline"]}), config_off
+    )
+    # 关闭时 enforce_citations 仍会删无引用句，但 guard 的 gaps 为空。
+    assert off["gaps"] == []
+
+
+class FailingCriticLLM(FakeLLM):
+    async def complete(self, role, messages, *, json_mode=False, max_tokens=None):
+        if role == LLMRole.CRITIC:
+            raise RuntimeError("LLM 连接被重置")
+        return await super().complete(role, messages, json_mode=json_mode, max_tokens=max_tokens)
+
+
+@pytest.mark.asyncio
+async def test_critic_failure_is_not_silently_accepted():
+    workflow = ReportWorkflow(
+        llm=FailingCriticLLM(),  # type: ignore[arg-type]
+        index_service=FakeIndex(),  # type: ignore[arg-type]
+        task_repository=FakeTaskRepo(),  # type: ignore[arg-type]
+        settings=__import__("app.core.config", fromlist=["Settings"]).Settings(
+            _env_file=None, llm_provider="mock"
+        ),
+    )
+    graph = workflow.build(MemorySaver())
+    config = {"configurable": {"thread_id": "t-critic-fail"}}
+    first = await graph.ainvoke({"task_id": "t1"}, config)
+    final = await graph.ainvoke(Command(resume={"outline": first["outline"]}), config)
+    assert any("证据审查未通过" in w for w in final["warnings"])
+    # 不再伪装成「证据充分」，由确定性 guard 兜底，研报仍能产出。
+    assert final["report_markdown"]
+    assert not any("critic 失败，放行" in w for w in final["warnings"])

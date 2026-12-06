@@ -23,12 +23,41 @@ def test_claims_and_ledger_with_valid_and_invalid_citations():
         {"s1": f"增速将达到 10% [ev:{E1}]。无效引用 [ev:deadbeef-dead-dead-dead-deaddeadbeef]。"},
         _map(),
     )
-    assert len(claims) == 2
+    # 「无效引用」是一句纯元陈述/无效引用残留，不应被抽成 claim。
+    # 有效引用句保留为唯一 claim。
+    assert len(claims) == 1
     assert stats["citations_valid"] == 1
     assert stats["citations_invalid"] == 1
     ledger = build_ledger(claims, _map())
     assert any(entry["support_relation"] == "support" for entry in ledger)
-    assert any(entry["support_relation"] == "no_evidence" for entry in ledger)
+
+
+def test_titles_and_insufficient_statements_are_not_claims():
+    """加粗标题 / 「现有证据不足」元陈述不应虚增 unsupported claim。"""
+    drafts = {
+        "s1": (
+            f"**订阅与使用成本**{chr(10)}"
+            f"实测增速约为 10% [ev:{E1}]。{chr(10)}"
+            "现有证据不足以给出确定性结论。"
+        )
+    }
+    claims, _ = claims_from_drafts(drafts, _map())
+    assert len(claims) == 1
+    assert "增速" in claims[0]["text"]
+    assert not any("订阅与使用成本" in c["text"] for c in claims)
+    assert not any("证据不足" in c["text"] for c in claims)
+
+
+def test_unbound_assertion_still_generates_no_evidence_ledger():
+    """无引用的事实断言必须仍抽成 claim → no_evidence 账本 → 证据缺口不失效。"""
+    claims, _ = claims_from_drafts(
+        {"s1": "该方案在实际产线上会带来明显的维护成本上升。"}, _map()
+    )
+    assert len(claims) == 1
+    assert claims[0]["evidence_ids"] == []
+    ledger = build_ledger(claims, _map())
+    assert ledger[0]["support_relation"] == "no_evidence"
+    assert ledger[0]["verified"] is False
 
 
 def test_numeric_conflict_between_videos():
