@@ -1,0 +1,99 @@
+{
+  "ok": true,
+  "strict": false,
+  "thresholds": {
+    "judge_golden_accuracy": 1.0,
+    "conflicts_precision": 0.8,
+    "conflicts_recall": 0.8,
+    "conflicts_type_accuracy": 0.875,
+    "conflicts_ledger_rebut": 0.8,
+    "citation_guard_filter_rate": 0.2,
+    "citation_valid_rate": 0.99,
+    "timestamp_valid_rate": 0.99
+  },
+  "checks": [
+    {
+      "name": "judge-golden 判定链路一致率",
+      "status": "pass",
+      "value": 1.0,
+      "threshold": 1.0,
+      "detail": "10/10；覆盖 5 种 relation"
+    },
+    {
+      "name": "引用有效率（min）",
+      "status": "pass",
+      "value": 1.0,
+      "threshold": 0.99,
+      "detail": "5 份历史研报"
+    },
+    {
+      "name": "时间戳有效率（min）",
+      "status": "pass",
+      "value": 1.0,
+      "threshold": 0.99,
+      "detail": "5 份历史研报"
+    },
+    {
+      "name": "冲突检出 Precision",
+      "status": "n/a",
+      "value": null,
+      "threshold": 0.8,
+      "detail": "conflicts/summary.json 缺失（合并分支后生效）"
+    },
+    {
+      "name": "冲突检出 Recall",
+      "status": "n/a",
+      "value": null,
+      "threshold": 0.8,
+      "detail": "conflicts/summary.json 缺失（合并分支后生效）"
+    },
+    {
+      "name": "冲突类型准确率",
+      "status": "n/a",
+      "value": null,
+      "threshold": 0.875,
+      "detail": "conflicts/summary.json 缺失（合并分支后生效）"
+    },
+    {
+      "name": "反证落账本且证据有效",
+      "status": "n/a",
+      "value": null,
+      "threshold": 0.8,
+      "detail": "conflicts/summary.json 缺失（合并分支后生效）"
+    },
+    {
+      "name": "非断言过滤率",
+      "status": "n/a",
+      "value": null,
+      "threshold": 0.2,
+      "detail": "citation_guard/summary.json 缺失（合并分支后生效）"
+    },
+    {
+      "name": "guard 行为用例",
+      "status": "n/a",
+      "value": null,
+      "threshold": 0,
+      "detail": "产物缺失"
+    }
+  ],
+  "metrics": [
+    {
+      "name": "Claim-Evidence 判定链路",
+      "value": "220 条 claim / 6 份研报",
+      "source": "claim_judge/judge_results.json（mock）",
+      "note": "mock 为词面代理值，不是质量指标；语义指标需 --backend llm"
+    },
+    {
+      "name": "10k 分块混合检索延迟",
+      "value": "P95 296.38 ms / P50 192.48 ms",
+      "source": "bench_10k.json",
+      "note": "10000 chunks / 40 queries，仅延迟口径"
+    },
+    {
+      "name": "研报样本规模",
+      "value": "5 份 / 176 claims / 172 引用",
+      "source": "report_quality/summary.json",
+      "note": "历史回归样本，用于结构校验与 guard 回归"
+    }
+  ]
+}

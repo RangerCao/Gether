@@ -1,0 +1,76 @@
+{
+  "description": "Claim-Evidence 判定链路 golden fixture。expected 为人工标注；用于验证 MockBackend 的确定性规则与输出 schema，使 CI 能在无网络/无 LLM/无运行中服务的情况下回归整条判定链路。此处不使用真实研报样本，因为词面重叠代理指标不能代表语义质量。",
+  "relations": ["supported", "partial", "unsupported", "contradicted", "no_evidence"],
+  "cases": [
+    {
+      "id": "g01",
+      "expected": "no_evidence",
+      "text": "该结论缺少可回查的证据原文",
+      "quotes": [],
+      "note": "未绑定证据 → no_evidence"
+    },
+    {
+      "id": "g02",
+      "expected": "no_evidence",
+      "text": "引用标记存在但证据正文为空",
+      "quotes": [""],
+      "note": "空字符串证据应被过滤后按 no_evidence 处理"
+    },
+    {
+      "id": "g03",
+      "expected": "supported",
+      "text": "AI 生成结果需要人工复核",
+      "quotes": ["AI 生成结果需要人工复核，避免幻觉带来的错误测试点"],
+      "note": "证据为 claim 的直接复述与扩展，词面重叠高"
+    },
+    {
+      "id": "g04",
+      "expected": "supported",
+      "text": "字幕优先解析，无字幕时回退到 ASR",
+      "quotes": ["无关内容", "字幕优先解析，无字幕时回退到 ASR 语音识别"],
+      "note": "多条证据取最大重叠，干扰项不应拉低判定"
+    },
+    {
+      "id": "g05",
+      "expected": "supported",
+      "text": "成本下降 40%",
+      "quotes": ["成本下降 40% 且推理速度提升"],
+      "note": "数字一致时不应误判为 contradicted"
+    },
+    {
+      "id": "g06",
+      "expected": "partial",
+      "text": "代码补全节省时间",
+      "quotes": ["多数开发者认为代码补全在样板代码上确实节省时间，但复杂业务逻辑仍需自行实现"],
+      "note": "证据部分覆盖 claim，且附加了范围条件"
+    },
+    {
+      "id": "g07",
+      "expected": "partial",
+      "text": "该模型在长视频上表现稳定",
+      "quotes": ["长视频场景下该模型的表现受字幕质量影响较大"],
+      "note": "话题相关但结论强度不一致"
+    },
+    {
+      "id": "g08",
+      "expected": "unsupported",
+      "text": "该方案让团队规模扩大三倍",
+      "quotes": ["视频里演示了界面配色的调整方法"],
+      "note": "主题无关，词面重叠极低；中文数量词不触发数字规则"
+    },
+    {
+      "id": "g09",
+      "expected": "contradicted",
+      "text": "准确率提升了 80%",
+      "quotes": ["实测准确率提升了 30%"],
+      "note": "数字不一致"
+    },
+    {
+      "id": "g10",
+      "expected": "contradicted",
+      "text": "该功能不会自动发布",
+      "quotes": ["该功能会自动发布"],
+      "note": "否定极性相反"
+    }
+  ]
+}

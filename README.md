@@ -91,8 +91,43 @@ guard 把「无引用的事实句」移出正文并列入证据缺口，把「�
 | P3 Agent 与裁决 | 🚧 LangGraph + HITL + Ledger/Guard + SSE + 冲突面板；多视频真实验收待补 |
 | P4 Java 治理层 | ✅ 状态机/虚拟线程/SSE/HMAC/前端代理/熔断/500 SSE soak/崩溃隔离/JWT |
 | P5 前端 | ✅ 自动链路；快速/高质量模式；阶段耗时；SSE 失败同步回退 |
-| P6 评测与包装 | ⬜ |
+| P6 评测与包装 | 🚧 评测门禁 + 指标表已落地（见下）；Demo GIF / 简历 bullet 待补 |
 | 单视频研报 | ✅ B站 BV/链接 → 六段式研报 + 内容时间轴 + 证据缺口 |
+
+## 评测门禁与指标
+
+一条命令可复现，不需要数据库、运行中服务、LLM 或 API key：
+
+```bash
+bash scripts/test.sh eval                    # 本地门禁
+python eval/scripts/eval_gate.py              # 直接跑，输出 eval/results/gate/summary.md
+python eval/scripts/eval_gate.py --strict     # 合并主干后：n/a 也视为失败
+python eval/scripts/judge_claim_support.py --self-test   # 判定链路 golden 回归
+```
+
+CI 的 `eval-gate` job 与本地共用同一脚本与阈值（`eval/scripts/eval_gate.py` 的 `THRESHOLDS`）。
+
+| 指标 | 实测 | 来源 / 口径 | 门禁阈值 |
+|---|---|---|---|
+| 冲突检出 Precision / Recall | 1.0 / 1.0 | `feat/counter-evidence`：8 组人工标注（5 正 3 负）冲突基准集 | ≥ 0.80 |
+| 冲突类型准确率 | 8/8 | 同上；含 numeric / negation / stance / qualifier 四类 | ≥ 7/8 |
+| 反证落账本且证据有效 | 5/5 | 同上；检出冲突必须产出 rebut/mixed ledger 条目 | ≥ 0.80 |
+| 引用 guard 非断言过滤率 | 30.8%（78 → 54） | `feat/citation-guard`：真实质量审计样本回放，过滤标题/元陈述/过渡句 | ≥ 0.20 |
+| guard 行为用例 | 6/6 | 同上；含「有支撑句保留」「无引用事实句硬降级」等 | 全部通过 |
+| Claim-Evidence 判定链路 | 10/10 | `eval/datasets/claim_judge_golden.json`，覆盖 5 种 relation | = 10/10 |
+| 引用有效率 / 时间戳有效率 | 100% / 100% | `report_quality/summary.json`，5 份历史研报 | ≥ 0.99 |
+| 10k 分块混合检索延迟 | P95 296.38 ms / P50 192.48 ms | `bench_10k.json`，10000 chunks / 40 queries（仅延迟口径） | 非门禁 |
+
+口径边界，避免误读：
+
+- 四个 feature 分支独立开出、互不包含评测产物；上表标注分支名的指标由对应分支的产物产生，
+  **合并到 master 后由统一门禁自动校验**。合并前门禁会把缺失产物记 `n/a`，不算失败
+  （已用 `--strict` 模拟过合并后状态：9 项硬门禁全通过）。
+- `--backend mock` 在历史研报上算出的 support rate 是**词面重叠代理值**，只用于验证判定链路与
+  输出 schema，**不是研报质量指标**，不参与门禁、不写入上表。语义级指标需
+  `python eval/scripts/judge_claim_support.py --backend llm`（需 LLM 配置，离线不可复现）。
+- `citation_valid_rate` / `timestamp_valid_rate` 是**引用格式与时间戳结构校验**，不等于
+  「证据在语义上支持结论」；语义层由 LLM-as-judge 与人工标注基准集覆盖。
 
 ## 单视频研报
 

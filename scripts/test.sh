@@ -5,6 +5,7 @@
 #   bash scripts/test.sh integration   数据库集成测试（需要 Postgres）
 #   bash scripts/test.sh java          治理层单元测试（需要 JDK + Maven）
 #   bash scripts/test.sh e2e --input BV1xx411c7mD   单视频端到端（需要完整栈）
+#   bash scripts/test.sh eval          评测指标门禁（纯标准库，无需服务/LLM）
 #   bash scripts/test.sh changed       按改动范围自动选择层级（pre-push 使用）
 #   bash scripts/test.sh all           fast + java + integration
 #   bash scripts/test.sh changed       graph/eval 改动会附带跑离线评测门禁
@@ -36,7 +37,7 @@ while [[ $# -gt 0 ]]; do
     --base) BASE="${2:-}"; shift 2 ;;
     --input) E2E_INPUT="${2:-}"; shift 2 ;;
     --strict) STRICT=1; shift ;;
-    fast|integration|java|e2e|changed|all) TIER="$1"; shift ;;
+    fast|integration|java|e2e|eval|changed|all) TIER="$1"; shift ;;
     -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) echo "未知参数：$1" >&2; exit 2 ;;
   esac
@@ -197,6 +198,16 @@ tier_e2e() {
   run_step "e2e-single-video" bash -c "cd \"$ROOT\" && \"$PY\" scripts/e2e_single_video.py --input \"$E2E_INPUT\""
 }
 
+tier_eval_gate() {
+  # 评测门禁只依赖标准库；用 venv 解释器保证本地/CI 行为一致。
+  resolve_python
+  if [[ -z "$PY" ]]; then
+    skip "未找到 Python 虚拟环境：bash scripts/dev.sh install"
+    return
+  fi
+  run_step "eval-gate" bash -c "cd \"$ROOT\" && \"$PY\" eval/scripts/eval_gate.py --no-write"
+}
+
 detect_base() {
   if [[ -n "$BASE" ]]; then
     printf '%s' "$BASE"
@@ -247,6 +258,8 @@ tier_changed() {
       services/governor/*) is_java=1 ;;
       services/web/src/*|services/web/package.json|services/web/vite.config.*|services/web/tsconfig*.json)
         is_web=1 ;;
+      eval/*|scripts/test.sh|scripts/dev.sh|.github/workflows/*)
+        is_eval=1 ;;
       *) ;;
     esac
   done <<<"$files"
@@ -272,6 +285,9 @@ tier_changed() {
   if [[ "$is_java" == "1" ]]; then
     tier_java
   fi
+  if [[ "$is_eval" == "1" ]]; then
+    tier_eval_gate
+  fi
   if [[ "$is_main" == "1" ]]; then
     tier_integration
   fi
@@ -279,12 +295,13 @@ tier_changed() {
 
 say "Gether 测试 · $TIER"
 case "$TIER" in
-  fast) tier_lint; tier_unit; tier_eval_conflicts; tier_eval_citation_guard; tier_web ;;
+  fast) tier_lint; tier_unit; tier_eval_conflicts; tier_eval_citation_guard; tier_eval_gate; tier_web ;;
   integration) tier_integration ;;
   java) tier_java ;;
   e2e) tier_e2e ;;
+  eval) tier_eval_gate ;;
   changed) tier_changed ;;
-  all) tier_lint; tier_unit; tier_eval_conflicts; tier_eval_citation_guard; tier_web; tier_java; tier_integration ;;
+  all) tier_lint; tier_unit; tier_eval_conflicts; tier_eval_citation_guard; tier_eval_gate; tier_web; tier_java; tier_integration ;;
 esac
 
 say "结果"
