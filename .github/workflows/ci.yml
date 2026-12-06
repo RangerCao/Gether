@@ -102,8 +102,7 @@ jobs:
         run: mvn -q -B test
 
   # 评测指标门禁：纯标准库，无需 Postgres / 服务 / LLM / API key。
-  # 不加 --strict：各 feature 分支独立开出、互不包含评测产物，缺失项记 n/a；
-  # 合并到 master 后产物齐全，可改用 --strict 让 n/a 也失败。
+  # 四个 feature 分支已合并到 master，产物齐全，使用 --strict 让 n/a 也失败。
   eval-gate:
     runs-on: ubuntu-latest
     steps:
@@ -112,4 +111,4 @@ jobs:
         with:
           python-version: "3.12"
       - name: Evaluation gate
-        run: python eval/scripts/eval_gate.py
+        run: python eval/scripts/eval_gate.py --strict

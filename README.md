@@ -102,7 +102,7 @@ guard 把「无引用的事实句」移出正文并列入证据缺口，把「�
 ```bash
 bash scripts/test.sh eval                    # 本地门禁
 python eval/scripts/eval_gate.py              # 直接跑，输出 eval/results/gate/summary.md
-python eval/scripts/eval_gate.py --strict     # 合并主干后：n/a 也视为失败
+python eval/scripts/eval_gate.py --strict     # 严格模式：n/a 也视为失败（master 当前 0 个 n/a）
 python eval/scripts/judge_claim_support.py --self-test   # 判定链路 golden 回归
 ```
 
@@ -121,9 +121,9 @@ CI 的 `eval-gate` job 与本地共用同一脚本与阈值（`eval/scripts/eval
 
 口径边界，避免误读：
 
-- 四个 feature 分支独立开出、互不包含评测产物；上表标注分支名的指标由对应分支的产物产生，
-  **合并到 master 后由统一门禁自动校验**。合并前门禁会把缺失产物记 `n/a`，不算失败
-  （已用 `--strict` 模拟过合并后状态：9 项硬门禁全通过）。
+- 四个 feature 分支已全部合并到 master，上表标注分支名的指标由对应分支的评测产物产生，
+  **统一门禁在 master 上 9 项硬检查全部生效**（`--strict` 下 `n/a` 数为 0）。
+  CI 的 `eval-gate` job 同样使用 `--strict`，产物缺失会直接让构建失败。
 - `--backend mock` 在历史研报上算出的 support rate 是**词面重叠代理值**，只用于验证判定链路与
   输出 schema，**不是研报质量指标**，不参与门禁、不写入上表。语义级指标需
   `python eval/scripts/judge_claim_support.py --backend llm`（需 LLM 配置，离线不可复现）。

@@ -273,8 +273,8 @@ def render(checks: list[dict], metrics: list[dict], strict: bool) -> tuple[str, 
         "## 口径与分支说明",
         "",
         (
-            "- 四个 feature 分支独立开出、互不包含评测产物；产物缺失记 `n/a`，不算失败。"
-            "合并到主干后本节所有检查自动生效。"
+            "- 四个 feature 分支已合并到 master，全部评测产物入库；本节 9 项硬检查全部生效。"
+            "产物缺失记 `n/a`，`--strict` 下视为失败（CI 与主干均使用严格模式）。"
         ),
         (
             "- `MockBackend` 的词面重叠结果仅用于验证判定链路与输出 schema，"

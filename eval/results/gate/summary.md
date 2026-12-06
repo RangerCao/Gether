@@ -1,6 +1,6 @@
 # Gether 评测门禁汇总
 
-结论：**通过** · 通过 3 · 失败 0 · 不可用 6
+结论：**通过** · 通过 9 · 失败 0 · 不可用 0
 
 ## 硬门禁
 
@@ -9,12 +9,12 @@
 | judge-golden 判定链路一致率 | pass | 1.0 | 1.0 | 10/10；覆盖 5 种 relation |
 | 引用有效率（min） | pass | 1.0 | 0.99 | 5 份历史研报 |
 | 时间戳有效率（min） | pass | 1.0 | 0.99 | 5 份历史研报 |
-| 冲突检出 Precision | n/a | — | 0.8 | conflicts/summary.json 缺失（合并分支后生效） |
-| 冲突检出 Recall | n/a | — | 0.8 | conflicts/summary.json 缺失（合并分支后生效） |
-| 冲突类型准确率 | n/a | — | 0.875 | conflicts/summary.json 缺失（合并分支后生效） |
-| 反证落账本且证据有效 | n/a | — | 0.8 | conflicts/summary.json 缺失（合并分支后生效） |
-| 非断言过滤率 | n/a | — | 0.2 | citation_guard/summary.json 缺失（合并分支后生效） |
-| guard 行为用例 | n/a | — | 0 | 产物缺失 |
+| 冲突检出 Precision | pass | 1.0 | 0.8 |  |
+| 冲突检出 Recall | pass | 1.0 | 0.8 |  |
+| 冲突类型准确率 | pass | 1.0 | 0.875 | 8/8 |
+| 反证落账本且证据有效 | pass | 1.0 | 0.8 | 5/5 条检出冲突 |
+| 非断言过滤率 | pass | 0.3077 | 0.2 | 78 → 54 |
+| guard 行为用例 | pass | 6 | 6 | 6 条；失败：无 |
 
 ## 指标（非门禁）
 
@@ -26,7 +26,7 @@
 
 ## 口径与分支说明
 
-- 四个 feature 分支独立开出、互不包含评测产物；产物缺失记 `n/a`，不算失败。合并到主干后本节所有检查自动生效。
+- 四个 feature 分支已合并到 master，全部评测产物入库；本节 9 项硬检查全部生效。产物缺失记 `n/a`，`--strict` 下视为失败（CI 与主干均使用严格模式）。
 - `MockBackend` 的词面重叠结果仅用于验证判定链路与输出 schema，**不是研报质量指标**，不参与门禁、不写入 README 指标表。
 - 语义级 Claim-Evidence 指标需运行 `python eval/scripts/judge_claim_support.py --backend llm`（需 LLM 配置，离线不可复现）。
 - `citation_valid_rate` / `timestamp_valid_rate` 是**引用格式与时间戳结构校验**，不等于「证据在语义上支持结论」。

@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "strict": false,
+  "strict": true,
   "thresholds": {
     "judge_golden_accuracy": 1.0,
     "conflicts_precision": 0.8,
@@ -35,45 +35,45 @@
     },
     {
       "name": "冲突检出 Precision",
-      "status": "n/a",
-      "value": null,
+      "status": "pass",
+      "value": 1.0,
       "threshold": 0.8,
-      "detail": "conflicts/summary.json 缺失（合并分支后生效）"
+      "detail": ""
     },
     {
       "name": "冲突检出 Recall",
-      "status": "n/a",
-      "value": null,
+      "status": "pass",
+      "value": 1.0,
       "threshold": 0.8,
-      "detail": "conflicts/summary.json 缺失（合并分支后生效）"
+      "detail": ""
     },
     {
       "name": "冲突类型准确率",
-      "status": "n/a",
-      "value": null,
+      "status": "pass",
+      "value": 1.0,
       "threshold": 0.875,
-      "detail": "conflicts/summary.json 缺失（合并分支后生效）"
+      "detail": "8/8"
     },
     {
       "name": "反证落账本且证据有效",
-      "status": "n/a",
-      "value": null,
+      "status": "pass",
+      "value": 1.0,
       "threshold": 0.8,
-      "detail": "conflicts/summary.json 缺失（合并分支后生效）"
+      "detail": "5/5 条检出冲突"
     },
     {
       "name": "非断言过滤率",
-      "status": "n/a",
-      "value": null,
+      "status": "pass",
+      "value": 0.3077,
       "threshold": 0.2,
-      "detail": "citation_guard/summary.json 缺失（合并分支后生效）"
+      "detail": "78 → 54"
     },
     {
       "name": "guard 行为用例",
-      "status": "n/a",
-      "value": null,
-      "threshold": 0,
-      "detail": "产物缺失"
+      "status": "pass",
+      "value": 6,
+      "threshold": 6,
+      "detail": "6 条；失败：无"
     }
   ],
   "metrics": [
