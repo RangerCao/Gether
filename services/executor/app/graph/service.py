@@ -161,6 +161,7 @@ class ReportService:
                 "claims": len(state.get("claims", [])),
                 "ledger": len(state.get("ledger", [])),
                 "conflicts": len(state.get("conflicts", [])),
+                "gaps": len(state.get("gaps", [])),
                 "citation_stats": state.get("citation_stats", {}),
                 "warnings": state.get("warnings", []),
             }
@@ -299,6 +300,7 @@ class ReportService:
                     "claims": len(state.get("claims", [])),
                     "ledger": len(state.get("ledger", [])),
                     "conflicts": len(state.get("conflicts", [])),
+                    "gaps": len(state.get("gaps", [])),
                     "citation_stats": state.get("citation_stats", {}),
                 },
             )
@@ -327,6 +329,12 @@ class ReportService:
         report["kind"] = kind
         if is_single_video(kind):
             await self._attach_single_video(task_id, input_json, report)
+        else:
+            # 多视频同样给出证据缺口：由 claims / ledger 确定性重建，
+            # 无需新增表或迁移。覆盖「有引用但未验证」的软降级结论。
+            report["gaps"] = single_gaps(
+                report.get("claims", []), report.get("ledger", [])
+            )
         return report
 
     async def _attach_single_video(

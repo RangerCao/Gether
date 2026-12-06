@@ -219,6 +219,11 @@ class Settings(BaseSettings):
     # 单视频研报：索引未就绪时最多等待后台索引的秒数，超时用时间轴兜底，
     # 避免在写作线程里同步重建索引造成重复嵌入。
     report_index_wait_seconds: float = 15.0
+    # 引用忠实度前置 guard（P9-005）：句级校验引用有效率与时间戳合法性，
+    # 把不支撑的结论降级进 gaps；同时过滤标题/元陈述被误抽成 claim。
+    report_citation_guard_enabled: bool = True
+    report_citation_guard_min_support: float = 0.20
+    report_citation_guard_max_gaps: int = 12
 
     # ---------- 视频发现（P2.6） ----------
     discovery_enabled: bool = True

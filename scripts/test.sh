@@ -91,6 +91,16 @@ tier_unit() {
   run_step "pytest-unit" bash -c "cd \"$EXECUTOR\" && LLM_PROVIDER=mock APP_ENV=local \"$PY\" -m pytest -q -m 'not integration'"
 }
 
+tier_eval_citation_guard() {
+  resolve_python
+  if [[ -z "$PY" ]]; then
+    skip "未找到 Python 虚拟环境：bash scripts/dev.sh install"
+    return
+  fi
+  # 纯离线确定性评测：重放真实审计样本，验证非断言过滤与软硬降级行为。
+  run_step "eval-citation-guard" bash -c "cd \"$ROOT\" && \"$PY\" eval/scripts/eval_citation_guard.py --no-write"
+}
+
 tier_web() {
   if ! command -v npm >/dev/null 2>&1; then
     skip "未找到 npm"
@@ -213,10 +223,11 @@ tier_changed() {
     return
   fi
 
-  local is_executor=0 is_web=0 is_java=0 is_main=0
+  local is_executor=0 is_web=0 is_java=0 is_main=0 is_eval=0
   while IFS= read -r f; do
     [[ -z "$f" ]] && continue
     case "$f" in
+      eval/datasets/*|eval/scripts/*|eval/results/*) is_eval=1 ;;
       services/executor/app/graph/*|services/executor/app/ingest/*|services/executor/app/index/*|services/executor/app/api/*|services/executor/app/services/*|services/executor/app/single/*|services/executor/app/main.py|services/executor/app/repository.py|services/executor/app/contracts.py|infra/migrations/*|infra/initdb/*)
         is_executor=1; is_main=1 ;;
       services/executor/*) is_executor=1 ;;
@@ -232,15 +243,16 @@ tier_changed() {
   note "改动文件："
   printf '%s\n' "$files" | sed 's/^/    /'
 
-  if [[ "$is_executor" == "0" && "$is_web" == "0" && "$is_java" == "0" ]]; then
+  if [[ "$is_executor" == "0" && "$is_web" == "0" && "$is_java" == "0" && "$is_eval" == "0" ]]; then
     note "仅文档/配置变更，无需跑测试"
     SKIP=$((SKIP + 1))
     return
   fi
 
-  if [[ "$is_executor" == "1" ]]; then
+  if [[ "$is_executor" == "1" || "$is_eval" == "1" ]]; then
     tier_lint
     tier_unit
+    tier_eval_citation_guard
   fi
   if [[ "$is_web" == "1" ]]; then
     tier_web
@@ -255,12 +267,12 @@ tier_changed() {
 
 say "Gether 测试 · $TIER"
 case "$TIER" in
-  fast) tier_lint; tier_unit; tier_web ;;
+  fast) tier_lint; tier_unit; tier_eval_citation_guard; tier_web ;;
   integration) tier_integration ;;
   java) tier_java ;;
   e2e) tier_e2e ;;
   changed) tier_changed ;;
-  all) tier_lint; tier_unit; tier_web; tier_java; tier_integration ;;
+  all) tier_lint; tier_unit; tier_eval_citation_guard; tier_web; tier_java; tier_integration ;;
 esac
 
 say "结果"

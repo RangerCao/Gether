@@ -817,6 +817,23 @@ export default function ReportWorkspace({
               ))
             )}
 
+            {/* 多视频：冲突裁决之外，并列展示引用忠实度 guard 的证据缺口。
+                单视频已有「证据缺口」面板，此处不重复渲染。 */}
+            {!isSingle && report.gaps?.length ? (
+              <>
+                <div className="panel-head">
+                  <b>证据缺口</b>
+                  <span>{report.gaps.length} 条</span>
+                </div>
+                {report.gaps.map((gap) => (
+                  <article className="gap-card" key={gap.claim_id}>
+                    <p>{gap.text}</p>
+                    <small>{gap.reason}</small>
+                  </article>
+                ))}
+              </>
+            ) : null}
+
             <div className="panel-head">
               <b>质量指标</b>
             </div>

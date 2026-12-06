@@ -125,6 +125,14 @@ def claims_from_drafts(
             plain = CITATION_RE.sub("", segment).strip()
             if not plain:
                 continue
+            # 标题 / 「现有证据不足」元陈述 / 无引用过渡句不是可核验断言，
+            # 抽成 claim 会虚增 unsupported（质量审计中最高 40/83 的主因）。
+            # 放在这里而不是 screen_drafts，是为了让所有调用方（含评测脚本）
+            # 得到一致的 claim 集合。
+            from app.graph.citation_guard import is_claim_candidate
+
+            if not is_claim_candidate(plain):
+                continue
             support_scores = [
                 _support_similarity(plain, evidence_map[evidence_id].get("text", ""))
                 for evidence_id in ids
@@ -183,7 +191,14 @@ def enforce_citations(
                     stripped.startswith("**") and stripped.endswith("**")
                 )
                 has_citation = bool(CITATION_RE.search(stripped))
-                if is_heading or has_citation:
+                # 「现有证据不足，无法…」是 Writer 诚实的降级话术，不是
+                # 需要引用支撑的事实断言。旧逻辑一律删掉它，会让证据不足的
+                # 章节变成空白，正是「研报完整性不足」的一个来源。
+                from app.graph.citation_guard import INSUFFICIENT_RE, strip_bold_markers
+
+                plain = CITATION_RE.sub("", stripped).strip()
+                is_meta = bool(INSUFFICIENT_RE.search(strip_bold_markers(plain)))
+                if is_heading or has_citation or is_meta:
                     keep_sentences.append(sentence)
                     kept += 1
                 else:

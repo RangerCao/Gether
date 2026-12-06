@@ -60,6 +60,16 @@ python eval/scripts/cross_encoder_rerank.py
 # 选中集合 Recall 报告见 eval/results/broad_selection_recall.md
 ```
 
+引用忠实度 guard 的离线回归评测（重放真实质量审计样本，纯离线确定性，已接入 `test.sh fast` 门禁）：
+
+```bash
+python eval/scripts/eval_citation_guard.py
+# 结果：eval/results/citation_guard/summary.md
+# 6 份真实研报：unsupported 78 → 54（过滤 24 条标题/元陈述，下降 30.8%）
+```
+
+guard 把「无引用的事实句」移出正文并列入证据缺口，把「有引用但低支撑 / 时间戳异常」的句子保留正文并标记待复核；同时不再把加粗标题与「现有证据不足」这类诚实降级话术误算成无支撑结论。
+
 ## 当前进度
 
 | 阶段 | 状态 |

@@ -11,6 +11,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from app.core.config import Settings
+from app.graph.citation_guard import collect_unbound_assertions, screen_drafts
 from app.graph.guard import (
     CITATION_RE,
     apply_conflicts,
@@ -356,14 +357,27 @@ class ReportWorkflow:
                     json_mode=True,
                     max_tokens=600,
                 )
-                critique = self._parse_json(raw) or {"supported": True, "reason": "fallback"}
+                critique = self._parse_json(raw) or {
+                    "supported": False,
+                    "reason": "critic 输出无法解析，按未通过处理",
+                }
             except Exception as exc:
-                critique = {"supported": True, "reason": f"critic 失败，放行：{exc}"}
+                # 不再无条件放行：LLM 审查不可用时按「未通过」触发一次重检索，
+                # 由下游确定性引用 guard 兜底，避免把失败伪装成「证据充分」。
+                critique = {
+                    "supported": False,
+                    "reason": f"critic 调用失败，按未通过处理：{exc}",
+                }
         critiques = dict(state.get("critiques", {}))
         critiques[section_id] = critique
         retries = dict(state.get("retries", {}))
         retries[section_id] = retries.get(section_id, 0) + 1
-        return {"critiques": critiques, "retries": retries}
+        warnings = list(state.get("warnings", []))
+        if not critique.get("supported"):
+            warnings.append(
+                f"{section_id} 证据审查未通过：{critique.get('reason', '')}"
+            )
+        return {"critiques": critiques, "retries": retries, "warnings": warnings}
 
     def route_after_critic(self, state: ReportState) -> str:
         outline = state.get("outline", [])
@@ -444,6 +458,33 @@ class ReportWorkflow:
                 except Exception as exc:
                     warnings.append(f"cross-encoder 重绑失败，已保留原始引用：{exc}")
         drafts, guard_stats = enforce_citations(raw_drafts, set(evidence_map))
+        # 前置引用 guard：句级校验引用有效率 / 证据时间戳 / 文本支撑度。
+        # 硬降级明细必须从**原始** drafts 收集——enforce_citations 已把无引用
+        # 事实句删掉，后置的 screen_drafts 看不到它们。
+        guard_gaps: list[dict] = []
+        guard_report = None
+        if self.settings.report_citation_guard_enabled:
+            try:
+                guard_gaps = collect_unbound_assertions(
+                    raw_drafts,
+                    max_items=self.settings.report_citation_guard_max_gaps,
+                )
+                drafts, screen_report = screen_drafts(
+                    drafts,
+                    evidence_map,
+                    enabled=True,
+                    min_support=self.settings.report_citation_guard_min_support,
+                    max_gaps=self.settings.report_citation_guard_max_gaps,
+                )
+                seen = {gap["text"] for gap in guard_gaps}
+                for gap in screen_report.gaps:
+                    if gap["text"] not in seen:
+                        seen.add(gap["text"])
+                        guard_gaps.append(gap)
+                guard_report = screen_report
+            except Exception as exc:
+                logger.warning("citation_guard_failed task=%s: %s", state["task_id"], exc)
+                warnings.append(f"引用忠实度校验未执行（已降级，不影响正文）：{exc}")
         title_by_id = {
             str(section.get("id")): str(section.get("title") or "")
             for section in state.get("outline", [])
@@ -456,13 +497,18 @@ class ReportWorkflow:
         }
         claims, _ = claims_from_drafts(drafts, evidence_map)
         ledger = build_ledger(claims, evidence_map)
-        gaps: list[dict] = []
+        gaps: list[dict] = list(guard_gaps)
         quality: dict = {}
         if single:
             # 单视频不存在“跨来源冲突”，改成可核验性缺口。
             conflicts = []
             windows = timeline_windows(evidence)
-            gaps = single_gaps(claims, ledger)
+            # 去重：guard 已降级的句子不再被 single_gaps 重复列出。
+            downgraded = {gap["text"] for gap in guard_gaps}
+            gaps.extend(
+                gap for gap in single_gaps(claims, ledger)
+                if gap.get("text") not in downgraded
+            )
             quality = single_quality(evidence, claims, ledger, windows)
             report = assemble_single_markdown(
                 state.get("video_meta") or {}, state.get("outline", []), drafts
@@ -477,6 +523,22 @@ class ReportWorkflow:
             conflicts = detect_conflicts(claims, evidence_map)
             ledger = apply_conflicts(ledger, conflicts, claims)
             report = assemble_report(state.get("outline", []), drafts)
+            # 多视频也把 guard 降级结论列进证据缺口（此前 gaps 恒为空）。
+            if guard_gaps:
+                warnings.append(
+                    f"{len(guard_gaps)} 条结论引用不忠实，已降级进证据缺口"
+                )
+        if guard_report is not None:
+            guard_stats.update(guard_report.as_dict())
+            if guard_report.claims_skipped_non_assertion:
+                warnings.append(
+                    f"已跳过 {guard_report.claims_skipped_non_assertion} 条标题/元陈述，"
+                    "不再计入无支撑结论"
+                )
+            if guard_report.citations_invalid_time:
+                warnings.append(
+                    f"{guard_report.citations_invalid_time} 条引用证据时间戳无效"
+                )
         if guard_stats.get("sentences_removed"):
             warnings.append(
                 f"已移除 {guard_stats['sentences_removed']} 条无有效引用的正文句"
