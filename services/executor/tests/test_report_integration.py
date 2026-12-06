@@ -29,7 +29,9 @@ class FakeLLM:
             return '{"sections":[{"id":"s1","title":"效率","points":["实测"]}]}'
         if role == LLMRole.CRITIC:
             return '{"supported":true,"reason":"ok","missing":[]}'
-        return f"结论 [ev:{E1}]。"
+        # 引用忠实度 guard 会把「标题 / 元陈述 / 过短句」过滤掉，writer 样本
+        # 必须是带真实引用的事实断言，否则 claims 恒为 0。
+        return f"AI 编程工具能提升开发效率，实测提升约 30% [ev:{E1}]。"
 
     async def stream(self, role, messages, *, max_tokens=None):
         if False:
