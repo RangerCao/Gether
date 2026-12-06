@@ -13,7 +13,10 @@ ID_RE = re.compile(r"[0-9a-fA-F-]{8,}")
 SENTENCE_RE = re.compile(r"[^。！？\n]+[。！？]?")
 NUMBER_RE = re.compile(r"\d+(?:\.\d+)?%?")
 NEGATIONS = ("不是", "不会", "没有", "并未", "不再", "不能", "无法", "否认", "不同意")
-TIME_RE = re.compile(r"(20\d{2}年|今年|明年|去年|Q[1-4]|第[一二三四]季度|\d+月)")
+# 中文排版与 ASR 常把数字和「年/月」用空格分开（「2026 年」「3 月」），
+# 允许二者之间有可选空白，否则时间限定词会被漏提，进而把「适用范围不同」
+# 误判成「数字矛盾」。
+TIME_RE = re.compile(r"(20\d{2}\s*年|今年|明年|去年|Q[1-4]|第[一二三四]季度|\d+\s*月)")
 CONDITION_RE = re.compile(r"(如果.{0,20}|若.{0,20}|前提是.{0,20}|在.{0,12}条件下)")
 SCOPE_RE = re.compile(r"(中国|全球|国内|海外|该行业|行业|市场|公司)")
 
@@ -77,7 +80,9 @@ def extract_qualifiers(text: str) -> dict[str, str]:
     ):
         match = pattern.search(text)
         if match:
-            qualifiers[key] = match.group(1).strip()
+            # 归一化内部空白，让「2026 年」与「2026年」视作同一限定词，
+            # 否则 qualifier_diff / canonical_claim_key 会把同一年份判成不同。
+            qualifiers[key] = re.sub(r"\s+", "", match.group(1)).strip()
     return qualifiers
 
 

@@ -60,6 +60,15 @@ python eval/scripts/cross_encoder_rerank.py
 # 选中集合 Recall 报告见 eval/results/broad_selection_recall.md
 ```
 
+主动反证检索 / 冲突裁决基准评测（纯离线、确定性，不依赖运行中服务；已接入 `test.sh fast` 门禁）：
+
+```bash
+python eval/scripts/eval_conflicts.py
+# 结果：eval/results/conflicts/summary.md（8 组人工标注配对，含 P/R 与冲突类型准确率）
+```
+
+数据集 `eval/datasets/conflict_pairs.json` 标注了「正文 claim ↔ 其他来源反证」的观点相反配对，以及同视频 / 主题不相干 / 同立场三类负样本，用于回归验证 `conflicts` 不会恒为 0、也不会乱报。
+
 ## 当前进度
 
 | 阶段 | 状态 |

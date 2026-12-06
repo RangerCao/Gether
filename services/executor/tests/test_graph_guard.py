@@ -4,6 +4,7 @@ from app.graph.guard import (
     claims_from_drafts,
     detect_conflicts,
     enforce_citations,
+    extract_qualifiers,
 )
 
 E1 = "11111111-1111-1111-1111-111111111111"
@@ -96,6 +97,13 @@ def test_low_support_claim_is_unverified():
     assert claims[0]["verified"] is False
     ledger = build_ledger(claims, _map())
     assert ledger[0]["verified"] is False
+
+
+def test_time_qualifier_accepts_space_before_year():
+    # 中文排版 / ASR 常写「2026 年」，漏提会把「适用范围不同」误判成数字矛盾。
+    spaced = extract_qualifiers("2026 年该方案将提升产能 15%")
+    tight = extract_qualifiers("2026年该方案将提升产能 15%")
+    assert spaced.get("time") == tight.get("time") == "2026年"
 
 
 def test_enforce_citations_removes_uncited_sentences():

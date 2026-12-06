@@ -219,6 +219,14 @@ class Settings(BaseSettings):
     # 单视频研报：索引未就绪时最多等待后台索引的秒数，超时用时间轴兜底，
     # 避免在写作线程里同步重建索引造成重复嵌入。
     report_index_wait_seconds: float = 15.0
+    # 主动反证检索（P9-004）：为每条正文 claim 在其他视频里找反驳证据，
+    # 纯内存确定性判定，不调用 LLM / 向量索引，单视频任务自动跳过。
+    report_counter_evidence_enabled: bool = True
+    report_counter_evidence_similarity: float = 0.42
+    report_counter_evidence_max_claims: int = 40
+    report_counter_evidence_max_candidates: int = 60
+    report_counter_evidence_max_per_claim: int = 1
+    report_counter_evidence_max_reuse: int = 2
 
     # ---------- 视频发现（P2.6） ----------
     discovery_enabled: bool = True

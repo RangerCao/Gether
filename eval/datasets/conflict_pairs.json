@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "description": "离线冲突裁决基准集：人工标注的「正文 claim ↔ 其他来源反证」配对。用于在没有 LLM / 向量索引 / 运行中服务的情况下，确定性验证主动反证检索能否把 conflicts 从 0 变成有，并度量误报。每条 case 的 support 是正文引用的证据，corpus 里其余证据是候选；expect_conflict 标注是否应检出冲突。",
+  "cases": [
+    {
+      "id": "numeric-01",
+      "topic": "新能源车销量增速",
+      "claim_text": "新能源车销量将增长 20%",
+      "support": {"video_id": "v_opt", "text": "新能源车销量将增长 20%"},
+      "corpus": [
+        {"video_id": "v_opt", "text": "新能源车销量将增长 20%"},
+        {"video_id": "v_cautious", "text": "有分析认为新能源车销量增长仅 5%"},
+        {"video_id": "v_neutral", "text": "新能源车产业链上下游企业名单公布"}
+      ],
+      "expect_conflict": true,
+      "expect_type": "numeric_mismatch"
+    },
+    {
+      "id": "stance-01",
+      "topic": "AI 编程工具效率",
+      "claim_text": "AI 编程工具能提升开发效率",
+      "support": {"video_id": "v_pro", "text": "AI 编程工具能提升开发效率"},
+      "corpus": [
+        {"video_id": "v_pro", "text": "AI 编程工具能提升开发效率"},
+        {"video_id": "v_con", "text": "实测 AI 编程工具反而降低开发效率，存在质量风险"},
+        {"video_id": "v_tutorial", "text": "AI 编程工具的安装与注册教程"}
+      ],
+      "expect_conflict": true,
+      "expect_type": "direct_contradiction"
+    },
+    {
+      "id": "negation-01",
+      "topic": "远程办公满意度",
+      "claim_text": "远程办公能提升员工满意度",
+      "support": {"video_id": "v_yes", "text": "远程办公能提升员工满意度"},
+      "corpus": [
+        {"video_id": "v_yes", "text": "远程办公能提升员工满意度"},
+        {"video_id": "v_no", "text": "远程办公不会提升员工满意度，协作效率反而下降"}
+      ],
+      "expect_conflict": true,
+      "expect_type": "direct_contradiction"
+    },
+    {
+      "id": "qualifier-01",
+      "topic": "产能提升时间",
+      "claim_text": "2026 年该方案将提升产能 15%",
+      "support": {"video_id": "v_2026", "text": "2026 年该方案将提升产能 15%"},
+      "corpus": [
+        {"video_id": "v_2026", "text": "2026 年该方案将提升产能 15%"},
+        {"video_id": "v_2027", "text": "2027 年该方案将提升产能 15%"}
+      ],
+      "expect_conflict": true,
+      "expect_type": "time_diff"
+    },
+    {
+      "id": "negative-same-video-01",
+      "topic": "同视频内不构成跨来源冲突",
+      "claim_text": "该行业增速将达到 10%",
+      "support": {"video_id": "v_only", "text": "该行业增速将达到 10%"},
+      "corpus": [
+        {"video_id": "v_only", "text": "该行业增速将达到 10%"},
+        {"video_id": "v_only", "text": "该行业增速将下降到 3%"}
+      ],
+      "expect_conflict": false
+    },
+    {
+      "id": "negative-unrelated-01",
+      "topic": "主题不相干的负面句不算反证",
+      "claim_text": "该行业增速将达到 10%",
+      "support": {"video_id": "v_a", "text": "该行业增速将达到 10%"},
+      "corpus": [
+        {"video_id": "v_a", "text": "该行业增速将达到 10%"},
+        {"video_id": "v_b", "text": "咖啡机存在漏电风险，售后电话公布"}
+      ],
+      "expect_conflict": false
+    },
+    {
+      "id": "negative-same-stance-01",
+      "topic": "同立场的补充证据不算反证",
+      "claim_text": "AI 编程工具能提升开发效率",
+      "support": {"video_id": "v_a", "text": "AI 编程工具能提升开发效率"},
+      "corpus": [
+        {"video_id": "v_a", "text": "AI 编程工具能提升开发效率"},
+        {"video_id": "v_b", "text": "多家企业反馈 AI 编程工具确实能提升开发效率"}
+      ],
+      "expect_conflict": false
+    },
+    {
+      "id": "multi-rebut-01",
+      "topic": "一段支持对应多个反驳来源",
+      "claim_text": "该平台用户留存率提升 12%",
+      "support": {"video_id": "v_official", "text": "该平台用户留存率提升 12%"},
+      "corpus": [
+        {"video_id": "v_official", "text": "该平台用户留存率提升 12%"},
+        {"video_id": "v_audit1", "text": "第三方审计认为留存率提升仅 3%"},
+        {"video_id": "v_audit2", "text": "有测评称留存率反而下降 2%，口径存疑"}
+      ],
+      "expect_conflict": true,
+      "expect_type": "numeric_mismatch"
+    }
+  ]
+}
