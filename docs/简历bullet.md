@@ -27,10 +27,11 @@
 | 简历里写的数字 | 产物文件 | 复现命令 | 口径边界（不能顺口说成什么） |
 |---|---|---|---|
 | 9 项硬检查全绿 / 0 `n/a` | `eval/results/gate/gate.json`、`summary.md` | `python eval/scripts/eval_gate.py --strict` | 是**回归门禁与阈值契约**，不是「研报质量 9 分」；产物缺失即判失败 |
-| 8 组基准 P/R 1.0、类型 8/8、账本 5/5 | `eval/results/conflicts/summary.json` | `python eval/scripts/eval_conflicts.py --no-write` | 仅 **8 组离线人工标注**，30 组目标未达成、未覆盖真实视频 / YouTube 实机；不能说「线上冲突准确率 100%」 |
+| 8 组基准 P/R 1.0、类型 8/8、账本 5/5 | `eval/results/conflicts/summary.json` | `python eval/scripts/eval_conflicts.py --no-write` | 仅 **8 组离线人工标注**，30 组目标未达成、未覆盖真实视频 / YouTube 实机**冲突标注**（与 P9-014 的链路验收无关）；不能说「线上冲突准确率 100%」 |
 | golden 10/10、5 种 relation | `eval/datasets/claim_judge_golden.json` | `python eval/scripts/judge_claim_support.py --self-test` | 验证的是**判定链路与输出 schema**，不是语义判定质量 |
 | 78 → 54、-30.8%、6/6 | `eval/results/citation_guard/summary.json` | `python eval/scripts/eval_citation_guard.py --no-write` | 过滤的是**非断言**（标题 / 元陈述 / 过渡句），不是把 54 条无支撑结论都修好了 |
 | 100% / 100%、176 claims、172 引用 | `eval/results/report_quality/summary.json` | 产物已入库；生成脚本 `eval/scripts/report_quality.py` | **引用格式与时间戳结构校验**，不等于「证据语义支持结论」；这 5 份样本 `conflicts` 全为 0，跑在冲突检测上线前，只用于结构校验与 guard 回放 |
+| YouTube 元数据 / 字幕链路 9/9 | `eval/results/youtube_smoke/verify.json` | `python scripts/verify_youtube.py --proxy <代理地址>` | 仅 **元数据与字幕层实机验收**；不等于「已能用 YouTube 视频跑完整研报」，未覆盖下载 / ASR / 研报 / DB |
 | P95 296.38 ms / P50 192.48 ms | `eval/results/bench_10k.json`、`.md` | `python eval/scripts/bench_retrieval_10k.py`（需测试数据库） | 10,000 chunks / 40 queries / top_k 10；**chunk 向量是随机归一化向量**，只测 pgvector HNSW + BM25 + RRF 的检索延迟，query 用真实 `bge-small-zh-v1.5` embedding。是延迟基线，不是召回 / 排序质量 |
 | 231 个测试 | 本地收集结果 | `bash scripts/test.sh fast`、`cd services/web && npm test`、`cd services/governor && mvn test` | 207 / 16 / 8 分属三层；`fast` 不含 `integration` tier（需 Postgres） |
 | 5 个 CI job | `.github/workflows/ci.yml` | push 到 master 触发 | executor / integration / web / governor / eval-gate |
@@ -52,6 +53,7 @@
 | 「ASR 字错率 / 单份研报成本」 | 无产物文件 | 采样脚本 + token / 账单记录 |
 | 「语义级判定准确率」 | 离线不可复现，需 LLM 配置 | `--backend llm` |
 | 「系统检出 N 个真实视频冲突」 | 历史 5 份研报 `conflicts` 全为 0，样本生成于冲突检测上线前 | 人工验片构造 `demo_cases.json`，逐 case 验收 |
+| 「YouTube 视频已能跑完整研报」 | 实机验收仅覆盖元数据 / 字幕链路（9/9），本机无 ffmpeg，未验证下载 / ASR / 研报 / DB | 完整栈 + ffmpeg + 一次 `ok=true` 的 e2e |
 | 「Discovery Top-10 Recall」 | 简历定位文档明确「不再作为主指标」 | 不写；价值主张是冲突裁决而非视频搜索 |
 
 ---

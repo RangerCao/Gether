@@ -10,7 +10,7 @@ Gether 接收用户指定的 B站 / YouTube 视频集合，完成多模态解析
 
 6.8 秒循环（1200×750 / 68 帧 / 10fps）：提出问题 → SSE 阶段解析 → 共识 / 分歧 / 证据不足首屏 → 双方 claim 并排与时间戳回链 → 证据缺口 + 跨任务素材复用 + 主题切换 → 可复现指标。
 
-> 这是**离线可复现的 UI 演示动画**：用项目真实 Bold UI 样式与文案逐帧渲染（`docs/assets/demo.html`），不是实机录屏；实机录屏待 YouTube / 完整栈验收后替换同名文件即可，README 引用路径不变。
+> 这是**离线可复现的 UI 演示动画**：用项目真实 Bold UI 样式与文案逐帧渲染（`docs/assets/demo.html`），不是实机录屏；实机录屏待完整栈端到端验收后替换同名文件即可，README 引用路径不变。
 
 重新生成（需要 Edge/Chrome + Pillow；仓库 venv 已自带 ffmpeg 与 Pillow）：
 
@@ -101,14 +101,14 @@ guard 把「无引用的事实句」移出正文并列入证据缺口，把「�
 | 阶段 | 状态 |
 |---|---|
 | P0 骨架与环境 | ✅ |
-| P1 多模态解析 | ✅ 字幕/ASR/OCR/落库全链路；YouTube 实机受网络限制 |
+| P1 多模态解析 | ✅ 字幕/ASR/OCR/落库全链路（B站）；YouTube 元数据与字幕层已实机验收，下载 / ASR 层待完整栈 |
 | P2 索引与检索 | ✅ 30 query 调参 + 过滤 + 10k 压测（P95 296ms） |
-| P2.6 视频发现 | ✅ B站默认 + YouTube 可启用：搜索/排序/过滤/HITL、双源元数据按 source 分派；content_type 过滤后 precision 1.0 / recall 0.67 |
+| P2.6 视频发现 | ✅ B站默认 + YouTube 可启用：搜索/排序/过滤/HITL、双源元数据按 source 分派；content_type 过滤后 precision 1.0 / recall 0.67；YouTube 元数据 / 字幕实机验收 9/9 |
 | P5.5 Discovery 排序 | 🚧 默认 8 条/180 分钟；分层 Recall 0.534，P 0.813；m/n/p 维持 |
 | P3 Agent 与裁决 | 🚧 LangGraph + HITL + Ledger/Guard + SSE + 冲突面板；多视频真实验收待补 |
 | P4 Java 治理层 | ✅ 状态机/虚拟线程/SSE/HMAC/前端代理/熔断/500 SSE soak/崩溃隔离/JWT |
 | P5 前端 | ✅ 自动链路；快速/高质量模式；阶段耗时；SSE 失败同步回退 |
-| P6 评测与包装 | 🚧 评测门禁 + 指标表 + Demo GIF + 简历 bullet 已落地（数字口径见下）；30 组冲突标注 / YouTube 实机验收（代码链路已补齐，待代理与 cookies） / 端到端实机指标待补 |
+| P6 评测与包装 | 🚧 评测门禁 + 指标表 + Demo GIF + 简历 bullet + YouTube 实机验收已落地（数字口径见下）；30 组冲突标注 / 完整端到端实机指标 / 实机录屏待补 |
 | 单视频研报 | ✅ B站 BV/链接 → 六段式研报 + 内容时间轴 + 证据缺口 |
 | 增量追加视频 | ✅ 跨任务素材复用 + 只解析新增视频 + 索引重建 + HITL 重新生成 |
 
@@ -332,7 +332,7 @@ bash scripts/dev.sh export BV1ZP4B6MECn
 #       data/output/bilibili/BV1ZP4B6MECn/evidence.json
 ```
 
-> YouTube 在当前网络环境不可达；适配器、双源元数据路由与离线单测已覆盖，配置 `YTDLP_PROXY` 后可直接使用。
+> YouTube 需本地代理访问；元数据与字幕链路已实机验收（9/9），完整研报链路仍待完整栈，详见下方「启用 YouTube」。
 
 ## 启用 YouTube（可选）
 
@@ -348,7 +348,26 @@ YOUTUBE_COOKIES_FILE=./secrets/youtube.cookies.txt   # 遇机器人校验时提�
 
 元数据按 `SearchHit.source` 分派：B站走 `view` API，YouTube 走 yt-dlp `extract_info`；网络不可达时该候选被跳过，不会阻断整条 Discovery 链路。
 
-> 当前开发机 YouTube 直连超时，**代码链路已由离线单测覆盖（`services/executor/tests/test_discovery_metadata.py`），但尚未做真实抓取验收**；配好代理与 cookies 后需补一次实机验证，README 的「实机录屏」也依赖这一步。
+> `YTDLP_PROXY` 传入 yt-dlp 的 `opts.proxy`，优先级高于 `HTTP_PROXY` / `HTTPS_PROXY` 环境变量，只配这一项即可生效。
+
+### 实机验收（2026-12-07）
+
+代理就绪后跑 `scripts/verify_youtube.py`，四层 9 项全通过：
+
+| 层 | 验证内容 | 结果 |
+|---|---|---|
+| L0 | `youtube.com` 经代理可达 | ✅ 1/1 |
+| L1 | 3 个真实视频 yt-dlp 元数据 → `SearchHit` / `youtube_video_meta` | ✅ 4/4 |
+| L2 | `watch` / `youtu.be` / `shorts` / `live` 归一化 + `RoutingMetadataClient` 按源分派 | ✅ 3/3 |
+| L3 | 真实下载 `en` 字幕并落盘 VTT/SRT（无需 ffmpeg） | ✅ 1/1 |
+
+```bash
+python scripts/verify_youtube.py --proxy http://127.0.0.1:7897
+```
+
+产物 `eval/results/youtube_smoke/verify.json`（`9 passed / 0 failed`），不含时间戳、耗时、播放量与代理地址，网络正常时重复运行字节级一致；该产物不参与 `eval_gate.py` 的 strict 汇总。
+
+> **口径边界**：这里的「实机验收」只覆盖**元数据与字幕链路**。未覆盖完整视频/音频下载（本机无 ffmpeg）、ASR / OCR、研报生成与数据库端到端、机器人校验与 cookies 登录态、直播流。因此不能写成「已能用 YouTube 视频跑完整研报」；实机录屏仍待完整栈验收。
 
 ## 目录
 

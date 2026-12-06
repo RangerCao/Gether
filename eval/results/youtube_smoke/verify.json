@@ -1,0 +1,72 @@
+{
+  "checks": [
+    {
+      "detail": "youtube.com via configured proxy returns HTTP 200",
+      "name": "L0.youtube_reachable",
+      "ok": true
+    },
+    {
+      "detail": "yt-dlp extract_info -> SearchHit(title/duration/uploader/views/metrics)",
+      "name": "L1.metadata[jNQXAC9IVRw]",
+      "ok": true
+    },
+    {
+      "detail": "yt-dlp extract_info -> SearchHit(title/duration/uploader/views/metrics)",
+      "name": "L1.metadata[aqz-KE-bpKQ]",
+      "ok": true
+    },
+    {
+      "detail": "yt-dlp extract_info -> SearchHit(title/duration/uploader/views/metrics)",
+      "name": "L1.metadata[dQw4w9WgXcQ]",
+      "ok": true
+    },
+    {
+      "detail": "youtube_video_meta 与 video_meta 同形状（19 个头部字段）",
+      "name": "L1.fetch_video_shape",
+      "ok": true
+    },
+    {
+      "detail": "watch / youtu.be / shorts / live 四种链接统一归一化为 VideoRef",
+      "name": "L2.url_forms",
+      "ok": true
+    },
+    {
+      "detail": "YouTube hit 走真实 yt-dlp、B站 hit 走 B站 client、未知源忽略",
+      "name": "L2.routing_fetch_many",
+      "ok": true
+    },
+    {
+      "detail": "按 ID 形态分派：BV/av/纯数字 -> B站，11 位 ID -> yt-dlp",
+      "name": "L2.routing_fetch_video",
+      "ok": true
+    },
+    {
+      "detail": "真实下载 en 字幕并落盘 VTT/SRT（无需 ffmpeg）",
+      "name": "L3.subtitle_download",
+      "ok": true
+    }
+  ],
+  "failed": 0,
+  "layers": [
+    "L0 network",
+    "L1 metadata",
+    "L2 project chain",
+    "L3 subtitles"
+  ],
+  "not_covered": [
+    "完整视频/音频下载与 ffmpeg 合并（本机无 ffmpeg）",
+    "ASR / 关键帧 OCR",
+    "研报生成与数据库端到端（需完整运行栈）",
+    "YouTube 机器人校验与 cookies 登录态路径（本次未触发）",
+    "直播流、超长视频分段与限速重试"
+  ],
+  "passed": 9,
+  "reproduce": "python scripts/verify_youtube.py --proxy <proxy-url>",
+  "schema": 1,
+  "scope": "youtube_real_network_smoke",
+  "video_ids": [
+    "jNQXAC9IVRw",
+    "aqz-KE-bpKQ",
+    "dQw4w9WgXcQ"
+  ]
+}
