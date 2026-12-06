@@ -4,6 +4,22 @@
 
 Gether 接收用户指定的 B站 / YouTube 视频集合，完成多模态解析（字幕 / ASR / 关键帧 OCR），构建可溯源的 Evidence Ledger，检测并标注 claim 级冲突，最终生成一份带时间戳引用的深度研报。
 
+## 演示
+
+![Gether 演示：输入视频 → 构建证据链 → 三段式结论 → 冲突并排 → 证据缺口与增量追加 → 评测指标](docs/assets/gether-demo.gif)
+
+6.8 秒循环（1200×750 / 68 帧 / 10fps）：提出问题 → SSE 阶段解析 → 共识 / 分歧 / 证据不足首屏 → 双方 claim 并排与时间戳回链 → 证据缺口 + 跨任务素材复用 + 主题切换 → 可复现指标。
+
+> 这是**离线可复现的 UI 演示动画**：用项目真实 Bold UI 样式与文案逐帧渲染（`docs/assets/demo.html`），不是实机录屏；实机录屏待 YouTube / 完整栈验收后替换同名文件即可，README 引用路径不变。
+
+重新生成（需要 Edge/Chrome + Pillow；仓库 venv 已自带 ffmpeg 与 Pillow）：
+
+```bash
+python scripts/make_demo_gif.py                  # 输出 docs/assets/gether-demo.gif
+python scripts/make_demo_gif.py --only 3:12     # 只出单帧预览到 .run/demo_preview/
+python scripts/make_demo_gif.py --fps 8 --keep  # 调整帧率并保留 PNG 帧
+```
+
 ## 架构
 
 ```text
@@ -91,7 +107,7 @@ guard 把「无引用的事实句」移出正文并列入证据缺口，把「�
 | P3 Agent 与裁决 | 🚧 LangGraph + HITL + Ledger/Guard + SSE + 冲突面板；多视频真实验收待补 |
 | P4 Java 治理层 | ✅ 状态机/虚拟线程/SSE/HMAC/前端代理/熔断/500 SSE soak/崩溃隔离/JWT |
 | P5 前端 | ✅ 自动链路；快速/高质量模式；阶段耗时；SSE 失败同步回退 |
-| P6 评测与包装 | 🚧 评测门禁 + 指标表已落地（见下）；Demo GIF / 简历 bullet 待补 |
+| P6 评测与包装 | 🚧 评测门禁 + 指标表 + Demo GIF 已落地（见上）；简历 bullet 数字 / 30 组冲突标注 / YouTube 实机验收待补 |
 | 单视频研报 | ✅ B站 BV/链接 → 六段式研报 + 内容时间轴 + 证据缺口 |
 | 增量追加视频 | ✅ 跨任务素材复用 + 只解析新增视频 + 索引重建 + HITL 重新生成 |
 

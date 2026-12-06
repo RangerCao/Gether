@@ -1,0 +1,395 @@
+<!doctype html>
+<!--
+  Gether Demo 分镜页（自包含，无外部资源）
+  用法：demo.html#s=1&f=0  —— s 场景(1..6)，f 帧号
+  由 scripts/make_demo_gif.py 逐帧 headless 截图后合成 GIF。
+  视觉规范来自 services/web/src/bold.css：纸白/墨黑 + 酸黄主色、2px 硬边框、偏移硬阴影、全直角。
+-->
+<html lang="zh-CN" data-theme="lime">
+<head>
+<meta charset="utf-8">
+<title>Gether · Demo</title>
+<style>
+:root{
+  --ink:#0a0a0a;
+  --paper:#f3f0e4;
+  --panel:#fffdf4;
+  --muted:#5f5f57;
+  --acid:#d9ff1f;
+  --acid-ink:#0a0a0a;
+  --warm:#ffcf00;
+  --red:#ff3b30;
+  --p:0;
+  --sidebar:238px;
+}
+html[data-theme="cobalt"]{ --acid:#6f8cff; --acid-ink:#080b20; }
+html[data-theme="coral"]{ --acid:#ff9a7a; --acid-ink:#2a0d06; }
+html[data-theme="mint"]{ --acid:#86f0c8; --acid-ink:#062018; }
+*{ box-sizing:border-box; border-radius:0 !important; }
+html,body{ margin:0; padding:0; width:1200px; height:750px; overflow:hidden; }
+body{
+  background:var(--paper); color:var(--ink);
+  font-family:"Microsoft YaHei","Segoe UI","Noto Sans SC",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.disp{ font-family:"Arial Black","Microsoft YaHei",sans-serif; letter-spacing:-.02em; }
+.mono{ font-family:Consolas,"Courier New",monospace; }
+.hide{ display:none !important; }
+[data-at]{ opacity:0; transform:translateY(9px); }
+[data-at].show{ opacity:1; transform:none; }
+.b{ border:2px solid var(--ink); }
+.sh{ box-shadow:5px 5px 0 var(--ink); }
+.tag{ display:inline-block; padding:2px 8px; border:2px solid var(--ink); font-size:11px; font-weight:800; line-height:1.5; }
+.acid{ background:var(--acid); color:var(--acid-ink); }
+.ink{ background:var(--ink); color:var(--panel); }
+.muted{ color:var(--muted); }
+.ev{ background:var(--acid); color:var(--acid-ink); padding:0 4px; font-family:Consolas,monospace; font-weight:800; font-size:12px; }
+
+/* ---------- shell ---------- */
+#app{ position:relative; display:grid; grid-template-columns:var(--sidebar) 1fr; grid-template-rows:60px 1fr; height:750px; }
+header{ grid-column:1/3; display:flex; align-items:center; gap:18px; padding:0 20px; background:var(--ink); color:var(--panel); border-bottom:3px solid var(--ink); }
+#logo{ background:var(--acid); color:var(--acid-ink); padding:8px 14px; font-size:22px; font-weight:900; letter-spacing:.06em; }
+#htitle{ font-size:15px; font-weight:800; letter-spacing:.04em; }
+#hsub{ font-size:12px; color:#a9a69c; margin-left:2px; }
+#hright{ margin-left:auto; display:flex; align-items:center; gap:12px; }
+.swatches{ display:flex; gap:6px; }
+.sw{ width:15px; height:15px; border:2px solid var(--panel); }
+.sw[data-t="cobalt"]{ background:#6f8cff; } .sw[data-t="coral"]{ background:#ff9a7a; }
+.sw[data-t="mint"]{ background:#86f0c8; } .sw[data-t="lime"]{ background:#d9ff1f; }
+.sw.on{ outline:3px solid var(--acid); outline-offset:2px; }
+#live{ font-size:11px; font-weight:800; border:2px solid var(--acid); color:var(--acid); padding:3px 9px; }
+#live i{ display:inline-block; width:7px; height:7px; background:var(--acid); margin-right:5px; }
+
+aside{ background:var(--panel); border-right:3px solid var(--ink); padding:20px 16px; display:flex; flex-direction:column; gap:20px; }
+.aside-h{ font-size:11px; font-weight:900; letter-spacing:.16em; color:var(--muted); border-bottom:2px solid var(--ink); padding-bottom:7px; }
+.modes{ display:flex; gap:8px; }
+.mode{ flex:1; padding:9px 4px; text-align:center; font-size:12px; font-weight:800; border:2px solid var(--ink); background:var(--panel); }
+.mode.on{ background:var(--ink); color:var(--panel); }
+.tasks{ display:flex; flex-direction:column; gap:9px; }
+.task{ border:2px solid var(--ink); padding:9px 10px; background:var(--paper); }
+.task.cur{ background:var(--acid); box-shadow:4px 4px 0 var(--ink); }
+.task .t{ font-size:12px; font-weight:800; line-height:1.35; }
+.task .m{ font-size:10px; color:var(--muted); margin-top:5px; display:flex; justify-content:space-between; }
+.task.cur .m{ color:var(--acid-ink); }
+#newbtn{ margin-top:auto; padding:12px; text-align:center; font-size:13px; font-weight:900; background:var(--panel); border:2px solid var(--ink); box-shadow:4px 4px 0 var(--ink); }
+
+main{ position:relative; padding:24px 28px; overflow:hidden; }
+.scene{ display:none; }
+body[data-scene="1"] #s1, body[data-scene="2"] #s2, body[data-scene="3"] #s3,
+body[data-scene="4"] #s4, body[data-scene="5"] #s5{ display:block; }
+.sc-head{ display:flex; align-items:flex-end; gap:14px; margin-bottom:20px; }
+.sc-head h1{ margin:0; font-size:31px; font-weight:900; line-height:1.05; }
+.sc-head .kicker{ font-size:11px; font-weight:900; letter-spacing:.14em; color:var(--muted); }
+.sc-head .badge{ margin-left:auto; font-size:11px; font-weight:800; }
+
+/* ---------- S1 input ---------- */
+.qbox{ border:2px solid var(--ink); background:var(--panel); box-shadow:5px 5px 0 var(--ink); padding:16px 18px; }
+.qbox .lbl{ font-size:11px; font-weight:900; letter-spacing:.14em; color:var(--muted); margin-bottom:9px; }
+.qbox .q{ font-size:21px; font-weight:800; min-height:30px; }
+.qbox .q::after{ content:"▌"; color:var(--acid); }
+.qbox .q.done::after{ content:""; }
+.srcs{ margin-top:18px; display:flex; flex-direction:column; gap:10px; }
+.src{ display:flex; align-items:center; gap:12px; border:2px solid var(--ink); background:var(--panel); padding:10px 13px; }
+.src .st{ width:34px; height:34px; display:grid; place-items:center; font-weight:900; font-size:15px; border:2px solid var(--ink); flex:none; }
+.src .bv{ font-family:Consolas,monospace; font-size:12px; font-weight:800; }
+.src .ti{ font-size:12px; font-weight:700; flex:1; }
+.src .tm{ font-size:11px; color:var(--muted); }
+#gen{ margin-top:20px; display:flex; align-items:center; gap:16px; }
+#genbtn{ padding:14px 26px; font-size:16px; font-weight:900; background:var(--acid); color:var(--acid-ink); border:2px solid var(--ink); box-shadow:6px 6px 0 var(--ink); }
+#genbtn.press{ transform:translate(4px,4px); box-shadow:2px 2px 0 var(--ink); }
+#gen .note{ font-size:12px; color:var(--muted); line-height:1.6; }
+
+/* ---------- S2 pipeline ---------- */
+.steps{ display:flex; flex-direction:column; gap:12px; }
+.step{ display:flex; align-items:center; gap:14px; border:2px solid var(--ink); background:var(--panel); padding:12px 16px; }
+.step .no{ width:34px; height:34px; display:grid; place-items:center; font-weight:900; font-size:14px; border:2px solid var(--ink); background:var(--paper); flex:none; }
+.step.done .no{ background:var(--acid); }
+.step .nm{ font-size:15px; font-weight:800; flex:1; }
+.step .ms{ font-family:Consolas,monospace; font-size:12px; font-weight:800; }
+.step .ok{ font-size:11px; font-weight:900; color:var(--acid-ink); background:var(--acid); border:2px solid var(--ink); padding:2px 8px; }
+.bar-wrap{ margin-top:20px; border:2px solid var(--ink); background:var(--panel); height:26px; padding:3px; }
+#pbar{ height:16px; width:calc(var(--p) * 100%); background:repeating-linear-gradient(90deg,var(--acid) 0 14px,var(--ink) 14px 17px); }
+.s2foot{ display:flex; gap:16px; margin-top:18px; align-items:flex-start; }
+.log{ flex:1; border:2px solid var(--ink); background:var(--ink); color:#d8d5c9; padding:12px 14px; font-family:Consolas,monospace; font-size:11px; line-height:1.75; min-height:86px; }
+.log b{ color:var(--acid); }
+.kpi{ width:230px; border:2px solid var(--ink); background:var(--acid); padding:12px 14px; box-shadow:5px 5px 0 var(--ink); }
+.kpi .n{ font-size:27px; font-weight:900; }
+.kpi .l{ font-size:11px; font-weight:800; margin-top:4px; }
+
+/* ---------- S3 report ---------- */
+.cards{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; }
+.card{ border:2px solid var(--ink); background:var(--panel); box-shadow:5px 5px 0 var(--ink); padding:16px; min-height:250px; }
+.card .ch{ display:flex; align-items:center; gap:9px; border-bottom:2px solid var(--ink); padding-bottom:10px; margin-bottom:12px; }
+.card .ch .i{ width:26px; height:26px; display:grid; place-items:center; font-size:14px; font-weight:900; border:2px solid var(--ink); background:var(--acid); }
+.card h2{ font-size:17px; margin:0; font-weight:900; }
+.card p{ font-size:13px; line-height:1.85; margin:0 0 10px; }
+.card .ts{ font-family:Consolas,monospace; font-size:11px; color:var(--muted); }
+.conflict-box{ margin-top:18px; display:flex; align-items:center; gap:14px; border:2px solid var(--ink); background:var(--ink); color:var(--panel); padding:13px 16px; }
+.conflict-box .bolt{ font-size:22px; color:var(--acid); }
+.conflict-box .tx{ flex:1; font-size:13px; font-weight:800; }
+.conflict-box .tx small{ display:block; font-weight:500; color:#b9b6ac; margin-top:3px; }
+.conflict-box .go{ background:var(--acid); color:var(--acid-ink); font-size:12px; font-weight:900; padding:8px 12px; }
+
+/* ---------- S4 conflict ---------- */
+.vs{ display:grid; grid-template-columns:1fr 68px 1fr; gap:14px; align-items:stretch; }
+.claim{ border:2px solid var(--ink); box-shadow:5px 5px 0 var(--ink); padding:16px; background:var(--panel); min-height:300px; }
+.claim .role{ display:inline-block; font-size:12px; font-weight:900; padding:4px 11px; border:2px solid var(--ink); }
+.claim.sup .role{ background:var(--acid); }
+.claim.reb .role{ background:var(--red); color:#fff; }
+.claim h3{ font-size:19px; font-weight:900; line-height:1.5; margin:18px 0 14px; }
+.claim .row{ font-size:12px; border-top:2px dashed var(--ink); padding-top:10px; margin-top:10px; display:flex; justify-content:space-between; }
+.claim .row b{ font-family:Consolas,monospace; }
+.vsmid{ display:grid; place-items:center; }
+.vsmid .c{ width:52px; height:52px; border:2px solid var(--ink); background:var(--ink); color:var(--acid); display:grid; place-items:center; font-size:19px; font-weight:900; }
+#s4 .ledger{ margin-top:18px; display:flex; align-items:center; gap:14px; border:2px solid var(--ink); background:var(--acid); padding:12px 16px; font-size:13px; font-weight:800; }
+#s4 .ledger .r{ margin-left:auto; font-family:Consolas,monospace; font-size:12px; }
+#s4 .jump{ margin-top:14px; display:flex; align-items:center; gap:12px; }
+#s4 .jump .btn{ background:var(--ink); color:var(--panel); font-size:13px; font-weight:900; padding:10px 16px; border:2px solid var(--ink); }
+#s4 .jump .tx{ font-size:12px; color:var(--muted); }
+
+/* ---------- S5 panels ---------- */
+.panels{ display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+.panel{ border:2px solid var(--ink); background:var(--panel); box-shadow:5px 5px 0 var(--ink); padding:16px; min-height:320px; }
+.panel .ph{ display:flex; align-items:center; gap:9px; border-bottom:2px solid var(--ink); padding-bottom:10px; margin-bottom:14px; }
+.panel .ph h2{ font-size:16px; margin:0; font-weight:900; }
+.panel .ph .n{ margin-left:auto; font-size:11px; font-weight:900; }
+.gap{ border:2px solid var(--ink); padding:10px 12px; margin-bottom:10px; background:var(--paper); font-size:12px; line-height:1.6; }
+.gap .why{ font-size:10px; color:var(--muted); margin-top:6px; font-weight:800; }
+.reuse{ border:2px solid var(--ink); background:var(--acid); padding:11px 13px; font-size:12px; font-weight:800; margin-bottom:12px; }
+.reuse b{ font-family:Consolas,monospace; }
+.apinput{ border:2px solid var(--ink); padding:10px 12px; font-family:Consolas,monospace; font-size:12px; background:var(--panel); }
+#apbtn{ margin-top:12px; width:100%; padding:12px; text-align:center; font-size:13px; font-weight:900; background:var(--ink); color:var(--panel); border:2px solid var(--ink); }
+#apdone{ margin-top:12px; padding:10px 12px; border:2px solid var(--ink); background:var(--acid); font-size:12px; font-weight:900; }
+#themehint{ margin-top:18px; display:flex; align-items:center; gap:12px; font-size:12px; font-weight:800; }
+#themehint .chip{ border:2px solid var(--ink); background:var(--acid); padding:5px 10px; font-weight:900; }
+
+/* ---------- S6 outro (full cover) ---------- */
+#s6{ position:absolute; inset:0; z-index:20; background:var(--paper); display:none; padding:52px 60px; }
+body[data-scene="6"] #s6{ display:block; }
+#s6 .big{ font-size:76px; font-weight:900; line-height:1; letter-spacing:-.03em; }
+#s6 .sub{ font-size:20px; font-weight:800; margin-top:16px; max-width:760px; line-height:1.6; }
+#s6 .sub em{ font-style:normal; background:var(--acid); padding:0 6px; }
+#s6 .metrics{ display:grid; grid-template-columns:repeat(3,1fr); gap:18px; margin-top:42px; }
+#s6 .metric{ border:2px solid var(--ink); background:var(--panel); box-shadow:6px 6px 0 var(--ink); padding:20px; }
+#s6 .metric .v{ font-size:34px; font-weight:900; }
+#s6 .metric .l{ font-size:12px; font-weight:800; color:var(--muted); margin-top:8px; line-height:1.5; }
+#s6 .cmd{ margin-top:40px; display:inline-block; border:2px solid var(--ink); background:var(--ink); color:var(--acid); padding:12px 18px; font-family:Consolas,monospace; font-size:14px; font-weight:800; }
+#s6 .repo{ position:absolute; right:60px; bottom:48px; font-size:12px; font-weight:800; color:var(--muted); }
+</style>
+</head>
+<body data-scene="1">
+
+<div id="app">
+  <header>
+    <div id="logo" class="disp">GETHER</div>
+    <div>
+      <div id="htitle">多视频证据裁决工作台</div>
+      <div id="hsub">claim-level conflict arbitration · evidence-first</div>
+    </div>
+    <div id="hright">
+      <div class="swatches">
+        <span class="sw" data-t="cobalt"></span><span class="sw" data-t="coral"></span>
+        <span class="sw" data-t="mint"></span><span class="sw on" data-t="lime"></span>
+      </div>
+      <div id="live"><i></i>SSE LIVE</div>
+    </div>
+  </header>
+
+  <aside>
+    <div>
+      <div class="aside-h">工作模式</div>
+      <div class="modes" style="margin-top:10px">
+        <div class="mode on">快速</div><div class="mode">高质量</div>
+      </div>
+    </div>
+    <div>
+      <div class="aside-h">最近任务</div>
+      <div class="tasks" style="margin-top:10px">
+        <div class="task cur"><div class="t">AI 编程工具真的能提升开发效率吗？</div><div class="m"><span>3 个视频 · 裁决中</span><span>01:12</span></div></div>
+        <div class="task"><div class="t">AI 编程工具值得付费吗？</div><div class="m"><span>已完成 · 1 组冲突</span><span>昨天</span></div></div>
+        <div class="task"><div class="t">单视频：B站 BV 六段式研报</div><div class="m"><span>已完成 · 6 段</span><span>11-28</span></div></div>
+      </div>
+    </div>
+    <div id="newbtn">＋ 新建研究任务</div>
+  </aside>
+
+  <main>
+    <!-- ============ S1 ============ -->
+    <section class="scene" id="s1">
+      <div class="sc-head"><div><div class="kicker">STEP 01 / 提出问题</div><h1>把来源摆在一起，而不是总结成一篇长文</h1></div><div class="badge tag acid">2–4 个视频 · 冲突裁决</div></div>
+      <div class="qbox" data-at="0">
+        <div class="lbl">研究问题</div>
+        <div class="q"><span data-type="AI 编程工具真的能提升开发效率吗？" data-at="0.10" data-span="0.45"></span></div>
+      </div>
+      <div class="srcs">
+        <div class="src" data-at="0.38"><div class="st acid">正</div><div><div class="bv">BV1cq5q6CEu3</div><div class="ti">32 个 AI 编程工具横评</div></div><div class="tm">18:42</div></div>
+        <div class="src" data-at="0.55"><div class="st ink">反</div><div><div class="bv">BV1Lkh467E4h</div><div class="ti">AI 代码维护 / 屎山成本</div></div><div class="tm">12:07</div></div>
+        <div class="src" data-at="0.72"><div class="st">中</div><div><div class="bv">BV1oLGcz5EEb</div><div class="ti">8 款工具对比实测</div></div><div class="tm">21:33</div></div>
+      </div>
+      <div id="gen" data-at="0.82">
+        <div id="genbtn">生成研报 →</div>
+        <div class="note">字幕 / ASR / OCR → 带时间戳 Evidence Packet<br>BM25 + 向量 + RRF → claim 级支持/反驳绑定</div>
+      </div>
+    </section>
+
+    <!-- ============ S2 ============ -->
+    <section class="scene" id="s2">
+      <div class="sc-head"><div><div class="kicker">STEP 02 / 构建证据链</div><h1>解析 → 索引 → 反证 → 裁决</h1></div><div class="badge tag">SSE 阶段实时推送</div></div>
+      <div class="steps">
+        <div class="step" data-at="0.00"><div class="no">01</div><div class="nm">解析字幕 / ASR / OCR → Evidence Packet</div><div class="ms">18.4s</div><div class="ok">DONE</div></div>
+        <div class="step" data-at="0.22"><div class="no">02</div><div class="nm">索引 BM25 + pgvector，RRF 融合</div><div class="ms">9.7s</div><div class="ok">DONE</div></div>
+        <div class="step" data-at="0.46"><div class="no">03</div><div class="nm">主动反证检索：搜寻对立立场</div><div class="ms">12.1s</div><div class="ok">DONE</div></div>
+        <div class="step" data-at="0.70"><div class="no">04</div><div class="nm">Claim → Ledger → 冲突 / 引用 guard</div><div class="ms">8.3s</div><div class="ok">DONE</div></div>
+      </div>
+      <div class="bar-wrap"><div id="pbar"></div></div>
+      <div class="s2foot">
+        <div class="log">
+&gt; ingest: 3 videos / <b>18 evidence packets</b><br>
+&gt; index: 10k chunks · RRF k=60<br>
+&gt; counter-evidence: <b>2 opposition candidates</b><br>
+&gt; ledger: claims bound · guard armed<br>
+&gt; sse: stage=ADJUDICATE elapsed=48.5s
+        </div>
+        <div class="kpi" data-at="0.30"><div class="n">18 条</div><div class="l">带时间戳证据已入库<br>反证候选 2 · 引用 100% 有效</div></div>
+      </div>
+    </section>
+
+    <!-- ============ S3 ============ -->
+    <section class="scene" id="s3">
+      <div class="sc-head"><div><div class="kicker">STEP 03 / 首屏即结论</div><h1>共识 / 分歧 / 证据不足，三段式直出</h1></div><div class="badge tag acid">每条结论可回链原片</div></div>
+      <div class="cards">
+        <div class="card" data-at="0">
+          <div class="ch"><div class="i">✓</div><h2>共识</h2></div>
+          <p><span data-type="在样板代码与单元测试生成上，多个来源都观察到编码时间缩短，实测提速约 30%" data-at="0.10" data-span="0.55"></span> <span class="ev">[ev:e12]</span></p>
+          <div class="ts" data-at="0.60">12:48 · 来源 1 / 3 一致</div>
+        </div>
+        <div class="card" data-at="0.30">
+          <div class="ch"><div class="i">⚡</div><h2>分歧</h2></div>
+          <p><span data-type="提效幅度存在直接矛盾：一方称净提速 30%，另一方指出维护与返工成本抵消收益" data-at="0.35" data-span="0.5"></span> <span class="ev">[ev:e07]</span> <span class="ev">[ev:e21]</span></p>
+          <div class="ts" data-at="0.78">12:48 ↔ 07:15 · 2 条证据</div>
+        </div>
+        <div class="card" data-at="0.55">
+          <div class="ch"><div class="i">?</div><h2>证据不足</h2></div>
+          <p><span data-type="团队级长期 ROI 与缺陷率变化，现有素材没有直接证据；已列入证据缺口，不做平滑推断" data-at="0.60" data-span="0.4"></span></p>
+          <div class="ts" data-at="0.85">guard: 无引用事实句已移出正文</div>
+        </div>
+      </div>
+      <div class="conflict-box" data-at="0.80">
+        <div class="bolt">⚡</div>
+        <div class="tx">检出 1 组跨来源直接矛盾（direct_contradiction）<small>双方 claim 均已落 Evidence Ledger，并各自绑定有效时间戳</small></div>
+        <div class="go">展开冲突 →</div>
+      </div>
+    </section>
+
+    <!-- ============ S4 ============ -->
+    <section class="scene" id="s4">
+      <div class="sc-head"><div><div class="kicker">STEP 04 / 裁决可见</div><h1>不抹平分歧：双方 claim 并排</h1></div><div class="badge tag">冲突类型：数值 / 立场</div></div>
+      <div class="vs">
+        <div class="claim sup" data-at="0">
+          <div class="role">支持 · SUPPORT</div>
+          <h3><span data-type="AI 工具能显著提升开发效率，样板代码生成实测提速约 30%" data-at="0.10" data-span="0.45"></span></h3>
+          <div class="row" data-at="0.55"><span>32 个 AI 编程工具横评</span><b>12:48</b></div>
+          <div class="row"><span>证据编号</span><b>[ev:e07]</b></div>
+          <div class="row"><span>Ledger 关系</span><b>supported</b></div>
+        </div>
+        <div class="vsmid"><div class="c disp">VS</div></div>
+        <div class="claim reb" data-at="0.30">
+          <div class="role">反驳 · REBUT</div>
+          <h3><span data-type="AI 代码的维护与返工成本抵消了提效，净收益接近 0" data-at="0.35" data-span="0.45"></span></h3>
+          <div class="row" data-at="0.70"><span>AI 代码维护 / 屎山成本</span><b>07:15</b></div>
+          <div class="row"><span>证据编号</span><b>[ev:e21]</b></div>
+          <div class="row"><span>Ledger 关系</span><b>contradicted</b></div>
+        </div>
+      </div>
+      <div class="ledger" data-at="0.78">冲突已落账：rebut / mixed 条目可追溯 · 引用有效率 100%<div class="r">ledger_id = cf_0007</div></div>
+      <div class="jump" data-at="0.88"><div class="btn">▶ 点击引用回看原片 12:48</div><div class="tx">时间戳 seek · 保留条件与限定语，不合并 claim</div></div>
+    </section>
+
+    <!-- ============ S5 ============ -->
+    <section class="scene" id="s5">
+      <div class="sc-head"><div><div class="kicker">STEP 05 / 闭环与增量</div><h1>缺口可见，素材可复用</h1></div><div class="badge tag acid">主题化 · 4 套主色</div></div>
+      <div class="panels">
+        <div class="panel" data-at="0">
+          <div class="ph"><h2>证据缺口</h2><div class="n tag ink">2 条待补</div></div>
+          <div class="gap" data-at="0.15">团队级长期 ROI 暂无直接证据<div class="why">guard: 无引用事实句 → 移出正文</div></div>
+          <div class="gap" data-at="0.35">缺陷率变化缺少对照数据<div class="why">guard: 有引用但低支撑 → 标记待复核</div></div>
+          <div class="gap" data-at="0.55" style="background:var(--acid)">补一个来源即可重新裁决，无需重跑全链路<div class="why">增量追加 · 只解析新增视频</div></div>
+        </div>
+        <div class="panel" data-at="0.20">
+          <div class="ph"><h2>追加视频 ＋</h2><div class="n tag">跨任务素材复用</div></div>
+          <div class="reuse" data-at="0.30">命中可复用素材 <b>3 / 3</b> · 跳过重复解析<br>新增 <b>1</b> 个视频 → 仅索引增量 chunk</div>
+          <div class="apinput" data-at="0.48">BV1oLGcz5EEb&nbsp;&nbsp;# 补入对照实测</div>
+          <div id="apbtn" data-at="0.62">增量追加并重新生成</div>
+          <div id="apdone" data-at="0.80">✓ 追加完成 · HITL 重新裁决 · 冲突仍可回链</div>
+        </div>
+      </div>
+      <div id="themehint" data-at="0.86"><div class="chip">主题切换</div><span>钴蓝 / 珊瑚 / 薄荷 / 柠檬 · 全站配色与确认框同步</span></div>
+    </section>
+
+    <!-- ============ S6 ============ -->
+    <section class="scene" id="s6">
+      <div class="big disp" data-at="0">GETHER</div>
+      <div class="sub" data-at="0.20"><span data-type="证据优先的多视频冲突裁决器：把视频拆成带时间戳的 Evidence Packet，在 claim 级做支持 / 反驳绑定，显式呈现共识与分歧。" data-at="0.20" data-span="0.6"></span></div>
+      <div class="metrics">
+        <div class="metric" data-at="0.42"><div class="v">9 / 9</div><div class="l">评测硬门禁全绿<br>strict 模式 0 个 n/a</div></div>
+        <div class="metric" data-at="0.58"><div class="v">296<span style="font-size:16px"> ms</span></div><div class="l">10k 分块混合检索 P95<br>40 queries 压测实测</div></div>
+        <div class="metric" data-at="0.74"><div class="v">176</div><div class="l">历史研报 claims<br>引用 / 时间戳有效率 100%</div></div>
+      </div>
+      <div class="cmd" data-at="0.86">$ bash scripts/test.sh eval</div>
+      <div class="repo" data-at="0.92">一条命令复现 · github.com/RangerCao/Gether</div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function(){
+  const q = new URLSearchParams(location.hash.replace(/^#/,''));
+  const s = q.get('s') || '1';
+  const f = Math.max(0, parseInt(q.get('f') || '0', 10));
+  const FRAMES = {'1':8,'2':12,'3':14,'4':12,'5':14,'6':8};
+  const total = FRAMES[s] || 8;
+  const p = total > 1 ? Math.min(1, f/(total-1)) : 1;
+
+  document.body.dataset.scene = s;
+  document.documentElement.style.setProperty('--p', p);
+
+  // S5 后段：主题从柠檬切到钴蓝
+  if (s === '5' && f >= 10) {
+    document.documentElement.dataset.theme = 'cobalt';
+    document.querySelectorAll('.sw').forEach(function(el){
+      el.classList.toggle('on', el.dataset.t === 'cobalt');
+    });
+  }
+
+  // 元素登场
+  document.querySelectorAll('[data-at]').forEach(function(el){
+    if (p >= parseFloat(el.dataset.at)) el.classList.add('show');
+  });
+
+  // 打字机：按 (p - at) / span 截断
+  document.querySelectorAll('[data-type]').forEach(function(el){
+    const at = parseFloat(el.dataset.at || '0');
+    const span = parseFloat(el.dataset.span || '0.4');
+    const r = Math.max(0, Math.min(1, (p - at) / span));
+    const full = el.dataset.type;
+    el.textContent = full.slice(0, Math.ceil(full.length * r));
+  });
+
+  // S1 末帧：按钮按下态
+  if (s === '1' && f >= total-1) {
+    const b = document.getElementById('genbtn');
+    if (b) b.classList.add('press');
+    const qel = document.querySelector('#s1 .q');
+    if (qel) qel.classList.add('done');
+  }
+  // S2 阶段条：随进度点亮
+  if (s === '2') {
+    document.querySelectorAll('#s2 .step').forEach(function(el){
+      el.classList.toggle('done', p >= parseFloat(el.dataset.at || '0'));
+    });
+  }
+  document.body.dataset.ready = '1';
+})();
+</script>
+</body>
+</html>
