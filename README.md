@@ -108,7 +108,7 @@ guard 把「无引用的事实句」移出正文并列入证据缺口，把「�
 | P3 Agent 与裁决 | 🚧 LangGraph + HITL + Ledger/Guard + SSE + 冲突面板；多视频真实验收待补 |
 | P4 Java 治理层 | ✅ 状态机/虚拟线程/SSE/HMAC/前端代理/熔断/500 SSE soak/崩溃隔离/JWT |
 | P5 前端 | ✅ 自动链路；快速/高质量模式；阶段耗时；SSE 失败同步回退 |
-| P6 评测与包装 | 🚧 评测门禁 + 指标表 + Demo GIF + 简历 bullet + YouTube 实机验收已落地（数字口径见下）；30 组冲突标注 / 完整端到端实机指标 / 实机录屏待补 |
+| P6 评测与包装 | 🚧 评测门禁 + 指标表 + Demo GIF + 简历 bullet + YouTube 实机验收 + e2e 401 契约修复已落地（数字口径见下）；30 组冲突标注 / 完整栈端到端实机指标 / 实机录屏待补 |
 | 单视频研报 | ✅ B站 BV/链接 → 六段式研报 + 内容时间轴 + 证据缺口 |
 | 增量追加视频 | ✅ 跨任务素材复用 + 只解析新增视频 + 索引重建 + HITL 重新生成 |
 
@@ -368,6 +368,22 @@ python scripts/verify_youtube.py --proxy http://127.0.0.1:7897
 产物 `eval/results/youtube_smoke/verify.json`（`9 passed / 0 failed`），不含时间戳、耗时、播放量与代理地址，网络正常时重复运行字节级一致；该产物不参与 `eval_gate.py` 的 strict 汇总。
 
 > **口径边界**：这里的「实机验收」只覆盖**元数据与字幕链路**。未覆盖完整视频/音频下载（本机无 ffmpeg）、ASR / OCR、研报生成与数据库端到端、机器人校验与 cookies 登录态、直播流。因此不能写成「已能用 YouTube 视频跑完整研报」；实机录屏仍待完整栈验收。
+
+## 端到端驱动
+
+`eval/scripts/e2e_pipeline.py` 串起 Discovery → 解析 → 大纲 → SSE 研报 → 报告。端口不再写死：
+
+```bash
+# compose 默认 8080；一键脚本默认 8081
+python eval/scripts/e2e_pipeline.py --base-url http://localhost:8080
+# 也可用 GETHER_E2E_BASE_URL / GOVERNOR_BASE_URL / GOVERNOR_PORT 环境变量
+```
+
+脚本对齐前端 `api.ts` 的 **401 恢复契约**（开发日志 P5-042）：任意请求 401 时重新取 token 并重试一次，SSE 流同样刷新后重连；启动先做 `/api/health` 探活，避免打到被占用的端口后跑满 5 分钟才报错；失败时把 401 响应体写进产物 `stream_error`。
+
+回归测试 `services/executor/tests/test_e2e_pipeline_auth.py`（5 项，纯离线 mock）：模拟服务端 JWT secret 轮换导致 stream 首次 401，验证刷新后重连可产出 `ok=true` / `stream_status=200` / `report_sections=6`；另有关闭重试复现历史失败形态、端口优先级、健康检查短路、命令行入口产物用例，由 `test.sh fast` 的 `pytest-unit` 自动覆盖。
+
+> **口径边界**：历史产物 `eval/results/e2e/run.json` 仍是 `ok=false`（SSE 401、`report_sections=0`、`295.2s`），保留不改作为证据。本次修的是**脚本侧的鉴权与端口契约**，离线回归证明链路可恢复；**未在完整栈实跑**（当前 Docker daemon 与 executor 均未运行，8080 被其他应用占用），因此「≤3 分钟端到端」等实机指标仍属未实测，不写入简历。
 
 ## 目录
 

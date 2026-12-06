@@ -32,6 +32,7 @@
 | 78 → 54、-30.8%、6/6 | `eval/results/citation_guard/summary.json` | `python eval/scripts/eval_citation_guard.py --no-write` | 过滤的是**非断言**（标题 / 元陈述 / 过渡句），不是把 54 条无支撑结论都修好了 |
 | 100% / 100%、176 claims、172 引用 | `eval/results/report_quality/summary.json` | 产物已入库；生成脚本 `eval/scripts/report_quality.py` | **引用格式与时间戳结构校验**，不等于「证据语义支持结论」；这 5 份样本 `conflicts` 全为 0，跑在冲突检测上线前，只用于结构校验与 guard 回放 |
 | YouTube 元数据 / 字幕链路 9/9 | `eval/results/youtube_smoke/verify.json` | `python scripts/verify_youtube.py --proxy <代理地址>` | 仅 **元数据与字幕层实机验收**；不等于「已能用 YouTube 视频跑完整研报」，未覆盖下载 / ASR / 研报 / DB |
+| e2e 401 契约回归 5/5 | `services/executor/tests/test_e2e_pipeline_auth.py` | `pytest services/executor/tests/test_e2e_pipeline_auth.py -q` | **离线 mock 验证脚本可在 401 后刷新重试并产出 `ok=true`**，不等于实机端到端通过 |
 | P95 296.38 ms / P50 192.48 ms | `eval/results/bench_10k.json`、`.md` | `python eval/scripts/bench_retrieval_10k.py`（需测试数据库） | 10,000 chunks / 40 queries / top_k 10；**chunk 向量是随机归一化向量**，只测 pgvector HNSW + BM25 + RRF 的检索延迟，query 用真实 `bge-small-zh-v1.5` embedding。是延迟基线，不是召回 / 排序质量 |
 | 231 个测试 | 本地收集结果 | `bash scripts/test.sh fast`、`cd services/web && npm test`、`cd services/governor && mvn test` | 207 / 16 / 8 分属三层；`fast` 不含 `integration` tier（需 Postgres） |
 | 5 个 CI job | `.github/workflows/ci.yml` | push 到 master 触发 | executor / integration / web / governor / eval-gate |
@@ -46,7 +47,7 @@
 
 | 想写的话 | 为什么现在不能写 | 补齐条件 |
 |---|---|---|
-| 「快模式端到端 ≤ 3 分钟」 | `eval/results/e2e/run.json` 与 `summary.json` 唯一一次端到端记录 `ok=false`：SSE `stream_status=401`、`report_sections=0`、`elapsed_seconds=295.2` | 起全栈重跑 `e2e_pipeline.py`，拿到 `ok=true` 与分阶段耗时 |
+| 「快模式端到端 ≤ 3 分钟」 | `eval/results/e2e/run.json` 与 `summary.json` 唯一一次**实机**记录仍为 `ok=false`：SSE `stream_status=401`、`report_sections=0`、`elapsed_seconds=295.2`；401 契约已由 P9-015 修复并离线回归 5/5，但未在完整栈重跑 | 起完整栈重跑 `e2e_pipeline.py --base-url <governor>`，拿到 `ok=true` 与分阶段耗时 |
 | 「Claim Support Rate ≥ 70%」 | `--backend mock` 算出的是**词面重叠代理值**，README 已明确「不是研报质量指标，不参与门禁、不写入指标表」 | `python eval/scripts/judge_claim_support.py --backend llm`（需 LLM 配置）+ 人工复核 |
 | 「3 个真人试用，2 分钟内说出双方分歧」 | 无任何试用记录 | 组织试用并留记录 |
 | 「30 组人工标注冲突」 | `conflict_pairs.json` 现为 **8 组**（5 正 3 负），距 30 组差 22 组，且未覆盖真实视频 / YouTube 实机标注 | 补标注 22 组 + 实机 gold case 验收 |
