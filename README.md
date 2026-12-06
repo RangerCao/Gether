@@ -103,12 +103,12 @@ guard 把「无引用的事实句」移出正文并列入证据缺口，把「�
 | P0 骨架与环境 | ✅ |
 | P1 多模态解析 | ✅ 字幕/ASR/OCR/落库全链路；YouTube 实机受网络限制 |
 | P2 索引与检索 | ✅ 30 query 调参 + 过滤 + 10k 压测（P95 296ms） |
-| P2.6 视频发现 | ✅ B站-only：搜索/排序/过滤/HITL；content_type 过滤后 precision 1.0 / recall 0.67 |
+| P2.6 视频发现 | ✅ B站默认 + YouTube 可启用：搜索/排序/过滤/HITL、双源元数据按 source 分派；content_type 过滤后 precision 1.0 / recall 0.67 |
 | P5.5 Discovery 排序 | 🚧 默认 8 条/180 分钟；分层 Recall 0.534，P 0.813；m/n/p 维持 |
 | P3 Agent 与裁决 | 🚧 LangGraph + HITL + Ledger/Guard + SSE + 冲突面板；多视频真实验收待补 |
 | P4 Java 治理层 | ✅ 状态机/虚拟线程/SSE/HMAC/前端代理/熔断/500 SSE soak/崩溃隔离/JWT |
 | P5 前端 | ✅ 自动链路；快速/高质量模式；阶段耗时；SSE 失败同步回退 |
-| P6 评测与包装 | 🚧 评测门禁 + 指标表 + Demo GIF + 简历 bullet 已落地（数字口径见下）；30 组冲突标注 / YouTube 实机验收 / 端到端实机指标待补 |
+| P6 评测与包装 | 🚧 评测门禁 + 指标表 + Demo GIF + 简历 bullet 已落地（数字口径见下）；30 组冲突标注 / YouTube 实机验收（代码链路已补齐，待代理与 cookies） / 端到端实机指标待补 |
 | 单视频研报 | ✅ B站 BV/链接 → 六段式研报 + 内容时间轴 + 证据缺口 |
 | 增量追加视频 | ✅ 跨任务素材复用 + 只解析新增视频 + 索引重建 + HITL 重新生成 |
 
@@ -332,7 +332,23 @@ bash scripts/dev.sh export BV1ZP4B6MECn
 #       data/output/bilibili/BV1ZP4B6MECn/evidence.json
 ```
 
-> YouTube 在当前网络环境不可达，已通过适配器单测覆盖；配置 `YTDLP_PROXY` 后可直接使用。
+> YouTube 在当前网络环境不可达；适配器、双源元数据路由与离线单测已覆盖，配置 `YTDLP_PROXY` 后可直接使用。
+
+## 启用 YouTube（可选）
+
+YouTube 的 URL 归一化（`watch` / `youtu.be` / `shorts` / `live`）、yt-dlp 下载与字幕、搜索 provider、Discovery 元数据补全、单视频研报头部均已就绪。`VIDEO_SOURCES` 默认就是 `bilibili,youtube`，直接提交 `youtube.com/watch?v=...` 链接即可解析。
+
+Discovery 搜索默认只开 B站（`DISCOVERY_SOURCES=bilibili`）；要同时搜 YouTube，在 `.env` 改：
+
+```bash
+DISCOVERY_SOURCES=bilibili,youtube
+YTDLP_PROXY=http://127.0.0.1:7897   # 按本机实际代理填写，国内访问 YouTube 必需
+YOUTUBE_COOKIES_FILE=./secrets/youtube.cookies.txt   # 遇机器人校验时提供 Netscape 格式 cookies
+```
+
+元数据按 `SearchHit.source` 分派：B站走 `view` API，YouTube 走 yt-dlp `extract_info`；网络不可达时该候选被跳过，不会阻断整条 Discovery 链路。
+
+> 当前开发机 YouTube 直连超时，**代码链路已由离线单测覆盖（`services/executor/tests/test_discovery_metadata.py`），但尚未做真实抓取验收**；配好代理与 cookies 后需补一次实机验证，README 的「实机录屏」也依赖这一步。
 
 ## 目录
 

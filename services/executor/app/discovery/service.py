@@ -7,7 +7,7 @@ import logging
 import time
 
 from app.core.config import Settings
-from app.discovery.metadata import BilibiliMetadataClient
+from app.discovery.metadata import RoutingMetadataClient
 from app.discovery.models import Candidate, SearchHit
 from app.discovery.planning import build_queries, plan_discovery
 from app.discovery.priority import PRIORITY_LABELS, weights_for
@@ -57,7 +57,7 @@ class DiscoveryService:
         settings: Settings,
         repository: DiscoveryRepository,
         search_providers: list[SearchProvider],
-        metadata_client: BilibiliMetadataClient,
+        metadata_client: RoutingMetadataClient,
         embedder: EmbeddingProvider,
         llm: LLMClient,
         parse_service: ParseService,

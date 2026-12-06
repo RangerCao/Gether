@@ -27,7 +27,7 @@
 | 简历里写的数字 | 产物文件 | 复现命令 | 口径边界（不能顺口说成什么） |
 |---|---|---|---|
 | 9 项硬检查全绿 / 0 `n/a` | `eval/results/gate/gate.json`、`summary.md` | `python eval/scripts/eval_gate.py --strict` | 是**回归门禁与阈值契约**，不是「研报质量 9 分」；产物缺失即判失败 |
-| 8 组基准 P/R 1.0、类型 8/8、账本 5/5 | `eval/results/conflicts/summary.json` | `python eval/scripts/eval_conflicts.py --no-write` | 仅 **8 组离线人工标注**，30 组目标未达成、未覆盖 YouTube；不能说「线上冲突准确率 100%」 |
+| 8 组基准 P/R 1.0、类型 8/8、账本 5/5 | `eval/results/conflicts/summary.json` | `python eval/scripts/eval_conflicts.py --no-write` | 仅 **8 组离线人工标注**，30 组目标未达成、未覆盖真实视频 / YouTube 实机；不能说「线上冲突准确率 100%」 |
 | golden 10/10、5 种 relation | `eval/datasets/claim_judge_golden.json` | `python eval/scripts/judge_claim_support.py --self-test` | 验证的是**判定链路与输出 schema**，不是语义判定质量 |
 | 78 → 54、-30.8%、6/6 | `eval/results/citation_guard/summary.json` | `python eval/scripts/eval_citation_guard.py --no-write` | 过滤的是**非断言**（标题 / 元陈述 / 过渡句），不是把 54 条无支撑结论都修好了 |
 | 100% / 100%、176 claims、172 引用 | `eval/results/report_quality/summary.json` | 产物已入库；生成脚本 `eval/scripts/report_quality.py` | **引用格式与时间戳结构校验**，不等于「证据语义支持结论」；这 5 份样本 `conflicts` 全为 0，跑在冲突检测上线前，只用于结构校验与 guard 回放 |
@@ -48,7 +48,7 @@
 | 「快模式端到端 ≤ 3 分钟」 | `eval/results/e2e/run.json` 与 `summary.json` 唯一一次端到端记录 `ok=false`：SSE `stream_status=401`、`report_sections=0`、`elapsed_seconds=295.2` | 起全栈重跑 `e2e_pipeline.py`，拿到 `ok=true` 与分阶段耗时 |
 | 「Claim Support Rate ≥ 70%」 | `--backend mock` 算出的是**词面重叠代理值**，README 已明确「不是研报质量指标，不参与门禁、不写入指标表」 | `python eval/scripts/judge_claim_support.py --backend llm`（需 LLM 配置）+ 人工复核 |
 | 「3 个真人试用，2 分钟内说出双方分歧」 | 无任何试用记录 | 组织试用并留记录 |
-| 「30 组人工标注冲突」 | `conflict_pairs.json` 现为 **8 组**（5 正 3 负），距 30 组差 22 组，且未覆盖真实视频 / YouTube | 补标注 22 组 + 实机 gold case 验收 |
+| 「30 组人工标注冲突」 | `conflict_pairs.json` 现为 **8 组**（5 正 3 负），距 30 组差 22 组，且未覆盖真实视频 / YouTube 实机标注 | 补标注 22 组 + 实机 gold case 验收 |
 | 「ASR 字错率 / 单份研报成本」 | 无产物文件 | 采样脚本 + token / 账单记录 |
 | 「语义级判定准确率」 | 离线不可复现，需 LLM 配置 | `--backend llm` |
 | 「系统检出 N 个真实视频冲突」 | 历史 5 份研报 `conflicts` 全为 0，样本生成于冲突检测上线前 | 人工验片构造 `demo_cases.json`，逐 case 验收 |

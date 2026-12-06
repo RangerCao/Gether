@@ -15,7 +15,11 @@ from typing import Any
 
 from app.contracts import VideoRef, VideoSourceName
 from app.core.config import PROJECT_ROOT, Settings
-from app.discovery.metadata import BilibiliMetadataClient
+from app.discovery.metadata import (
+    BilibiliMetadataClient,
+    RoutingMetadataClient,
+    YouTubeMetadataClient,
+)
 from app.ingest.sources.base import SourceError
 from app.ingest.sources.registry import SourceRegistry
 from app.services.parse_service import ParseService
@@ -39,7 +43,7 @@ class SingleVideoService:
         sources: SourceRegistry,
         parse_service: ParseService,
         settings: Settings,
-        metadata_client: BilibiliMetadataClient | None = None,
+        metadata_client: RoutingMetadataClient | None = None,
     ) -> None:
         self.sources = sources
         self.parse_service = parse_service
@@ -48,12 +52,18 @@ class SingleVideoService:
         self._meta_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
     @property
-    def metadata_client(self) -> BilibiliMetadataClient:
+    def metadata_client(self) -> RoutingMetadataClient:
         if self._metadata is None:
             path = self.settings.bilibili_cookies_file
             if path and not Path(path).is_absolute():
                 path = str(PROJECT_ROOT / path)
-            self._metadata = BilibiliMetadataClient(cookies_file=path)
+            self._metadata = RoutingMetadataClient(
+                bilibili=BilibiliMetadataClient(cookies_file=path),
+                youtube=YouTubeMetadataClient(
+                    cookies_file=self.settings.youtube_cookies_file,
+                    proxy=self.settings.ytdlp_proxy,
+                ),
+            )
         return self._metadata
 
     async def create(
@@ -146,7 +156,7 @@ class SingleVideoService:
     @staticmethod
     def _fallback_meta(ref: VideoRef) -> dict[str, Any]:
         return {
-            "source": "bilibili",
+            "source": ref.source.value,
             "source_video_id": ref.source_video_id,
             "url": ref.url,
             "title": ref.title or "",

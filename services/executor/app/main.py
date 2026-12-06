@@ -20,7 +20,11 @@ from app.core.logging import configure_logging, get_logger
 from app.core.metrics import observe_http
 from app.core.storage import build_storage
 from app.discovery.bilibili_api import BilibiliApiSearchProvider
-from app.discovery.metadata import BilibiliMetadataClient
+from app.discovery.metadata import (
+    BilibiliMetadataClient,
+    RoutingMetadataClient,
+    YouTubeMetadataClient,
+)
 from app.discovery.repository import DiscoveryRepository
 from app.discovery.search import BilibiliSearchProvider, YouTubeSearchProvider
 from app.discovery.service import DiscoveryService
@@ -180,7 +184,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             settings=settings,
             repository=DiscoveryRepository(settings),
             search_providers=providers,
-            metadata_client=BilibiliMetadataClient(cookies_file=cookie_path),
+            metadata_client=RoutingMetadataClient(
+                bilibili=BilibiliMetadataClient(cookies_file=cookie_path),
+                youtube=YouTubeMetadataClient(
+                    cookies_file=settings.youtube_cookies_file,
+                    proxy=settings.ytdlp_proxy,
+                ),
+            ),
             embedder=app.state.embedder,
             llm=app.state.llm,
             parse_service=app.state.parse_service,
